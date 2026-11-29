@@ -84,7 +84,7 @@ public partial class MainWindow : Window
         _refreshTimer.Tick += (s, e) => RefreshDeviceList();
         _refreshTimer.Start();
 
-        AddLocalizedLog("log_server_started");
+        AddLocalizedLog("log_server_started", UpdateService.CurrentVersion);
         LogService.Info("MainWindow initialized");
         UpdateBadges();
         UpdateUITexts();
@@ -845,8 +845,9 @@ public partial class MainWindow : Window
 
     private void UpdateUITexts()
     {
-        Title = $"🌐 {_localization.GetText("title", _currentLanguage)}";
-        txtHeaderTitle.Text = _localization.GetText("title", _currentLanguage);
+        var title = $"{_localization.GetText("title", _currentLanguage)} v{UpdateService.CurrentVersion}";
+        Title = $"🌐 {title}";
+        txtHeaderTitle.Text = title;
         txtSubtitle.Text = _localization.GetText("subtitle", _currentLanguage);
 
         ipBadge.ToolTip = _localization.GetText("tip_ip_badge", _currentLanguage);

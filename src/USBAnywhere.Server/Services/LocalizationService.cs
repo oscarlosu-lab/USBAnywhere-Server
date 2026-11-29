@@ -82,7 +82,7 @@ public class LocalizationService
                 ["badge_installed"] = "INSTALADO",
 
                 // Log Messages
-                ["log_server_started"] = "🌐 USBAnywhere Server v3.2.0 — Servidor USB/IP para Windows",
+                ["log_server_started"] = "🌐 USBAnywhere Server v{0} — Servidor USB/IP para Windows",
                 ["log_driver_detected"] = "✅ usbipd-win detectado y listo",
                 ["log_driver_not_installed"] = "⚠️ usbipd-win no está instalado",
                 ["log_driver_installing"] = "📦 Instalando driver usbipd-win...",
@@ -275,7 +275,7 @@ public class LocalizationService
                 ["badge_installed"] = "INSTALLED",
 
                 // Log Messages
-                ["log_server_started"] = "🌐 USBAnywhere Server v3.2.0 — Windows USB/IP Server",
+                ["log_server_started"] = "🌐 USBAnywhere Server v{0} — Windows USB/IP Server",
                 ["log_driver_detected"] = "✅ usbipd-win detected and ready",
                 ["log_driver_not_installed"] = "⚠️ usbipd-win is not installed",
                 ["log_driver_installing"] = "📦 Installing usbipd-win driver...",
