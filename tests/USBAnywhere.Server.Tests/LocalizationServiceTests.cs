@@ -50,6 +50,16 @@ public class LocalizationServiceTests
         Assert.Contains("192.168.1.100:3240", formattedIp);
     }
 
+    [Theory]
+    [InlineData("es", "🌐 USBAnywhere Server v3.5.0 — Servidor USB/IP para Windows")]
+    [InlineData("en", "🌐 USBAnywhere Server v3.5.0 — Windows USB/IP Server")]
+    public void LocalizationService_FormatsServerStartedVersion(string language, string expected)
+    {
+        var message = _loc.GetFormattedText("log_server_started", language, "3.5.0");
+
+        Assert.Equal(expected, message);
+    }
+
     [Fact]
     public void LocalizationService_FallbackToEnglish()
     {
