@@ -4,6 +4,8 @@
  * https://github.com/oscarlosu-lab/USBAnywhere-Server
  */
 
+using System.ComponentModel;
+using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -17,12 +19,14 @@ namespace USBAnywhere.Server;
 /// </summary>
 public partial class App : System.Windows.Application
 {
+    private const string SingleInstanceMutexName = "Global\\USBAnywhere_Server_SingleInstance_Mutex";
     private static Mutex? _singleInstanceMutex;
+    private static bool _ownsSingleInstanceMutex;
 
     protected override void OnStartup(StartupEventArgs e)
     {
-        const string mutexName = "Global\\USBAnywhere_Server_SingleInstance_Mutex";
-        _singleInstanceMutex = new Mutex(true, mutexName, out bool createdNew);
+        _singleInstanceMutex = new Mutex(true, SingleInstanceMutexName, out bool createdNew);
+        _ownsSingleInstanceMutex = createdNew;
 
         if (!createdNew)
         {
@@ -112,11 +116,60 @@ public partial class App : System.Windows.Application
         e.SetObserved();
     }
 
+    public static bool TryRestartAsAdmin(string? extraArgs = null)
+    {
+        var exePath = Environment.ProcessPath ?? Process.GetCurrentProcess().MainModule?.FileName;
+        if (string.IsNullOrEmpty(exePath))
+        {
+            LogService.Error("Cannot determine executable path for elevation restart.");
+            return false;
+        }
+
+        if (_ownsSingleInstanceMutex)
+        {
+            try { _singleInstanceMutex?.ReleaseMutex(); } catch { }
+            _ownsSingleInstanceMutex = false;
+        }
+        _singleInstanceMutex?.Dispose();
+        _singleInstanceMutex = null;
+
+        try
+        {
+            var psi = new ProcessStartInfo
+            {
+                FileName = exePath,
+                Arguments = extraArgs ?? string.Empty,
+                UseShellExecute = true,
+                Verb = "runas"
+            };
+            Process.Start(psi);
+            Current?.Shutdown();
+            return true;
+        }
+        catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
+        {
+            LogService.Info("Administrator elevation cancelled by user.");
+        }
+        catch (Exception ex)
+        {
+            LogService.Error($"Failed to restart as administrator: {ex.Message}");
+        }
+
+        _singleInstanceMutex = new Mutex(true, SingleInstanceMutexName, out bool reacquired);
+        _ownsSingleInstanceMutex = reacquired;
+        return false;
+    }
+
     protected override void OnExit(ExitEventArgs e)
     {
         LogService.Info("Application exiting...");
-        _singleInstanceMutex?.ReleaseMutex();
+        if (_ownsSingleInstanceMutex)
+        {
+            try { _singleInstanceMutex?.ReleaseMutex(); } catch { }
+            _ownsSingleInstanceMutex = false;
+        }
         _singleInstanceMutex?.Dispose();
+        _singleInstanceMutex = null;
         base.OnExit(e);
     }
 }

@@ -4,6 +4,7 @@
  * GPL v3 License
  */
 
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Security.Principal;
@@ -66,23 +67,19 @@ public class DriverInstaller
             return false;
         }
 
-        if (!IsRunningAsAdmin())
-        {
-            Log("⚠️ Administrator privileges required for installation");
-            return await RestartAsAdminForInstall();
-        }
-
         Log("📦 Installing usbipd-win driver...");
 
         try
         {
+            bool isAdmin = IsRunningAsAdmin();
             var psi = new ProcessStartInfo
             {
                 FileName = Path.Combine(Environment.SystemDirectory, "msiexec.exe"),
                 Arguments = $"/i \"{msiPath}\" /quiet /norestart",
-                UseShellExecute = !IsRunningAsAdmin(),
-                Verb = IsRunningAsAdmin() ? "" : "runas",
-                CreateNoWindow = true
+                UseShellExecute = !isAdmin,
+                Verb = isAdmin ? "" : "runas",
+                WindowStyle = ProcessWindowStyle.Hidden,
+                CreateNoWindow = isAdmin
             };
 
             using var process = Process.Start(psi);
@@ -100,6 +97,11 @@ public class DriverInstaller
                 Log($"❌ Installation failed with exit code: {process.ExitCode}");
                 return false;
             }
+        }
+        catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
+        {
+            Log("⚠️ Administrator elevation cancelled by user");
+            return false;
         }
         catch (Exception ex)
         {
@@ -141,17 +143,19 @@ public class DriverInstaller
     {
         Log("🗑️ Uninstalling usbipd-win...");
 
+        bool isAdmin = IsRunningAsAdmin();
         try
         {
             var psi = new ProcessStartInfo
             {
                 FileName = "winget",
                 Arguments = "uninstall --id dorssel.usbipd-win --silent --disable-interactivity --accept-source-agreements",
-                UseShellExecute = !IsRunningAsAdmin(),
-                Verb = IsRunningAsAdmin() ? "" : "runas",
-                CreateNoWindow = true,
-                RedirectStandardOutput = IsRunningAsAdmin(),
-                RedirectStandardError = IsRunningAsAdmin()
+                UseShellExecute = !isAdmin,
+                Verb = isAdmin ? "" : "runas",
+                WindowStyle = ProcessWindowStyle.Hidden,
+                CreateNoWindow = isAdmin,
+                RedirectStandardOutput = isAdmin,
+                RedirectStandardError = isAdmin
             };
 
             using var process = Process.Start(psi);
@@ -172,6 +176,11 @@ public class DriverInstaller
                 return await UninstallViaMsiexec();
             }
         }
+        catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
+        {
+            Log("⚠️ Administrator elevation cancelled by user");
+            return false;
+        }
         catch
         {
             return await UninstallViaMsiexec();
@@ -190,12 +199,15 @@ public class DriverInstaller
             }
 
             Log($"📦 Uninstalling via msiexec for {productCode}...");
+            bool isAdmin = IsRunningAsAdmin();
             var psi = new ProcessStartInfo
             {
                 FileName = Path.Combine(Environment.SystemDirectory, "msiexec.exe"),
                 Arguments = $"/x {productCode} /quiet /norestart",
-                UseShellExecute = false,
-                CreateNoWindow = true
+                UseShellExecute = !isAdmin,
+                Verb = isAdmin ? "" : "runas",
+                WindowStyle = ProcessWindowStyle.Hidden,
+                CreateNoWindow = isAdmin
             };
 
             using var process = Process.Start(psi);
@@ -209,6 +221,11 @@ public class DriverInstaller
             }
 
             Log($"❌ msiexec uninstall exited with code: {process.ExitCode}");
+            return false;
+        }
+        catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
+        {
+            Log("⚠️ Administrator elevation cancelled by user");
             return false;
         }
         catch (Exception ex)
