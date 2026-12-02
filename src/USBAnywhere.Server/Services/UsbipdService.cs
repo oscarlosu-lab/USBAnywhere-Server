@@ -4,8 +4,10 @@
 // Licensed under GPL v3
 // ─────────────────────────────────────────────────────────────────────────────
 
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
+using System.Security.Principal;
 using System.Text.RegularExpressions;
 using Microsoft.Win32;
 using USBAnywhere.Server.Models;
@@ -346,25 +348,54 @@ public class UsbipdService : IDisposable
         }
     }
 
-    private async Task<bool> RunAdminCommandAsync(string args)
+    public static bool IsRunningAsAdmin()
     {
-        try
+        using var identity = WindowsIdentity.GetCurrent();
+        var principal = new WindowsPrincipal(identity);
+        return principal.IsInRole(WindowsBuiltInRole.Administrator);
+    }
+
+    public static ProcessStartInfo BuildAdminCommandStartInfo(string usbipdPath, string args, bool isAdmin)
+    {
+        if (isAdmin)
         {
-            var psi = new ProcessStartInfo
+            return new ProcessStartInfo
             {
-                FileName = _usbipdPath,
+                FileName = usbipdPath,
                 Arguments = args,
                 UseShellExecute = false,
                 RedirectStandardOutput = false,
                 RedirectStandardError = true,
-                CreateNoWindow = true
+                CreateNoWindow = true,
+                Verb = ""
             };
+        }
 
-            using var process = new Process { StartInfo = psi };
-            process.Start();
+        return new ProcessStartInfo
+        {
+            FileName = usbipdPath,
+            Arguments = args,
+            UseShellExecute = true,
+            Verb = "runas",
+            WindowStyle = ProcessWindowStyle.Hidden,
+            RedirectStandardOutput = false,
+            RedirectStandardError = false,
+            CreateNoWindow = false
+        };
+    }
 
-            var errTask = process.StandardError.ReadToEndAsync();
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+    private async Task<bool> RunAdminCommandAsync(string args)
+    {
+        try
+        {
+            bool isAdmin = IsRunningAsAdmin();
+            var psi = BuildAdminCommandStartInfo(_usbipdPath, args, isAdmin);
+
+            using var process = Process.Start(psi);
+            if (process == null) return false;
+
+            Task<string>? errTask = isAdmin ? process.StandardError.ReadToEndAsync() : null;
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(isAdmin ? 15 : 60));
             try
             {
                 await process.WaitForExitAsync(cts.Token);
@@ -378,15 +409,23 @@ public class UsbipdService : IDisposable
 
             if (process.ExitCode != 0)
             {
-                var err = (await errTask).Trim();
-                if (!string.IsNullOrEmpty(err))
+                if (errTask != null)
                 {
-                    Log($"⚠️ usbipd: {err}");
+                    var err = (await errTask).Trim();
+                    if (!string.IsNullOrEmpty(err))
+                    {
+                        Log($"⚠️ usbipd: {err}");
+                    }
                 }
                 return false;
             }
 
             return true;
+        }
+        catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
+        {
+            Log("⚠️ Administrator elevation cancelled by user");
+            return false;
         }
         catch (Exception ex)
         {

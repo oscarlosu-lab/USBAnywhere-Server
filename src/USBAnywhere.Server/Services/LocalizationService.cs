@@ -78,6 +78,8 @@ public class LocalizationService
                 // Badges
                 ["badge_admin"] = "ADMIN",
                 ["badge_user"] = "USUARIO",
+                ["badge_admin_tooltip"] = "Ejecutando con privilegios de Administrador",
+                ["badge_user_tooltip"] = "Modo usuario estándar (eleva bajo demanda). Clic para reiniciar como Administrador.",
                 ["badge_portable"] = "PORTABLE",
                 ["badge_installed"] = "INSTALADO",
 
@@ -271,6 +273,8 @@ public class LocalizationService
                 // Badges
                 ["badge_admin"] = "ADMIN",
                 ["badge_user"] = "USER",
+                ["badge_admin_tooltip"] = "Running with Administrator privileges",
+                ["badge_user_tooltip"] = "Standard user mode (elevates on demand). Click to restart as Administrator.",
                 ["badge_portable"] = "PORTABLE",
                 ["badge_installed"] = "INSTALLED",
 

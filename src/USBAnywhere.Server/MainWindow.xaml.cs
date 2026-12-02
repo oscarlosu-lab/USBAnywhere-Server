@@ -249,7 +249,9 @@ public partial class MainWindow : Window
     private void UpdateBadges()
     {
         bool isAdmin = IsRunningAsAdmin();
-        adminBadge.Background = new SolidColorBrush(isAdmin ? Color.FromRgb(39, 174, 96) : Color.FromRgb(231, 76, 60));
+        adminBadge.Background = new SolidColorBrush(isAdmin ? Color.FromRgb(39, 174, 96) : Color.FromRgb(230, 126, 34));
+        adminBadge.Cursor = isAdmin ? System.Windows.Input.Cursors.Arrow : System.Windows.Input.Cursors.Hand;
+        adminBadge.ToolTip = _localization.GetText(isAdmin ? "badge_admin_tooltip" : "badge_user_tooltip", _currentLanguage);
         txtAdminStatus.Text = isAdmin
             ? _localization.GetText("badge_admin", _currentLanguage)
             : _localization.GetText("badge_user", _currentLanguage);
@@ -295,6 +297,12 @@ public partial class MainWindow : Window
             LogService.Debug($"Failed to enumerate network interfaces: {ex.Message}");
         }
         return "127.0.0.1";
+    }
+
+    private void AdminBadge_Click(object sender, MouseButtonEventArgs e)
+    {
+        if (IsRunningAsAdmin()) return;
+        App.TryRestartAsAdmin();
     }
 
     private void IpBadge_Click(object sender, MouseButtonEventArgs e)

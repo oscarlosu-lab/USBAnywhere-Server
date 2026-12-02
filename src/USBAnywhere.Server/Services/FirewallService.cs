@@ -4,8 +4,11 @@
 // Licensed under GPL v3
 // ─────────────────────────────────────────────────────────────────────────────
 
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
+using System.Security.Principal;
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace USBAnywhere.Server.Services;
@@ -90,14 +93,78 @@ public static class FirewallService
         }
     }
 
+    public static bool IsRunningAsAdmin()
+    {
+        using var identity = WindowsIdentity.GetCurrent();
+        var principal = new WindowsPrincipal(identity);
+        return principal.IsInRole(WindowsBuiltInRole.Administrator);
+    }
+
+    public static string BuildNetshBatchScript(IEnumerable<string> commands)
+    {
+        var lines = commands
+            .Where(c => !string.IsNullOrWhiteSpace(c))
+            .Select(c => c.Trim());
+        var joined = string.Join(Environment.NewLine, lines);
+        return string.IsNullOrEmpty(joined) ? string.Empty : joined + Environment.NewLine;
+    }
+
+    private static async Task<bool> RunNetshBatchElevatedAsync(IReadOnlyList<string> commands)
+    {
+        var script = BuildNetshBatchScript(commands);
+        if (string.IsNullOrEmpty(script)) return false;
+
+        var tempFile = Path.Combine(Path.GetTempPath(), $"usbanywhere_fw_{Guid.NewGuid():N}.txt");
+        try
+        {
+            await File.WriteAllTextAsync(tempFile, script, new UTF8Encoding(false));
+            var psi = new ProcessStartInfo
+            {
+                FileName = NetshPath,
+                Arguments = $"-f \"{tempFile}\"",
+                UseShellExecute = true,
+                Verb = "runas",
+                WindowStyle = ProcessWindowStyle.Hidden
+            };
+
+            using var process = Process.Start(psi);
+            if (process == null) return false;
+
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+            try
+            {
+                await process.WaitForExitAsync(cts.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                try { process.Kill(entireProcessTree: true); } catch { }
+                LogService.Error("Elevated netsh batch timed out");
+                return false;
+            }
+
+            return process.ExitCode == 0;
+        }
+        catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
+        {
+            LogService.Info("Administrator elevation cancelled by user");
+            return false;
+        }
+        catch (Exception ex)
+        {
+            LogService.Error($"Elevated netsh batch failed: {ex.Message}");
+            return false;
+        }
+        finally
+        {
+            try { if (File.Exists(tempFile)) File.Delete(tempFile); } catch { }
+        }
+    }
+
     public static async Task<bool> CreateRuleAsync(string? allowedIps = null)
     {
         try
         {
             LogService.Info("Creating hardened firewall rule for USB/IP...");
-
-            // Remove previous rule first to avoid duplicates or loose policies
-            await RemoveRuleAsync();
 
             string remoteIpClause;
             if (!string.IsNullOrWhiteSpace(allowedIps))
@@ -127,8 +194,34 @@ public static class FirewallService
             }
 
             var bindAddr = SettingsService.Current.BindAddress;
-            var inboundResult = await RunNetshCommandAsync(BuildTcpRuleArguments(RuleName, remoteIpClause, bindAddr, includeTlsPort: true));
-            await RunNetshCommandAsync(BuildUdpRuleArguments(RuleNameUdp, remoteIpClause, bindAddr));
+            var tcpRuleArgs = BuildTcpRuleArguments(RuleName, remoteIpClause, bindAddr, includeTlsPort: true);
+            var udpRuleArgs = BuildUdpRuleArguments(RuleNameUdp, remoteIpClause, bindAddr);
+
+            bool inboundResult;
+            if (IsRunningAsAdmin())
+            {
+                // Remove previous rule first to avoid duplicates or loose policies
+                await RemoveRuleAsync();
+                inboundResult = await RunNetshCommandAsync(tcpRuleArgs);
+                await RunNetshCommandAsync(udpRuleArgs);
+            }
+            else
+            {
+                var commands = new List<string>
+                {
+                    $"advfirewall firewall delete rule name=\"{RuleName}\""
+                };
+                if (!string.Equals(LegacyRuleName, RuleName, StringComparison.OrdinalIgnoreCase))
+                {
+                    commands.Add($"advfirewall firewall delete rule name=\"{LegacyRuleName}\"");
+                }
+                commands.Add($"advfirewall firewall delete rule name=\"{RuleNameUdp}\"");
+                commands.Add(tcpRuleArgs);
+                commands.Add(udpRuleArgs);
+
+                await RunNetshBatchElevatedAsync(commands);
+                inboundResult = IsRuleConfigured();
+            }
 
             if (!inboundResult)
             {
@@ -155,11 +248,30 @@ public static class FirewallService
         {
             LogService.Info("Removing firewall rule...");
 
-            var r1 = await RunNetshCommandAsync($"advfirewall firewall delete rule name=\"{RuleName}\"");
-            var r2 = !string.Equals(LegacyRuleName, RuleName, StringComparison.OrdinalIgnoreCase)
-                && await RunNetshCommandAsync($"advfirewall firewall delete rule name=\"{LegacyRuleName}\"");
-            var r3 = await RunNetshCommandAsync($"advfirewall firewall delete rule name=\"{RuleNameUdp}\"");
-            var result = r1 || r2 || r3;
+            bool result;
+            if (IsRunningAsAdmin())
+            {
+                var r1 = await RunNetshCommandAsync($"advfirewall firewall delete rule name=\"{RuleName}\"");
+                var r2 = !string.Equals(LegacyRuleName, RuleName, StringComparison.OrdinalIgnoreCase)
+                    && await RunNetshCommandAsync($"advfirewall firewall delete rule name=\"{LegacyRuleName}\"");
+                var r3 = await RunNetshCommandAsync($"advfirewall firewall delete rule name=\"{RuleNameUdp}\"");
+                result = r1 || r2 || r3;
+            }
+            else
+            {
+                var commands = new List<string>
+                {
+                    $"advfirewall firewall delete rule name=\"{RuleName}\""
+                };
+                if (!string.Equals(LegacyRuleName, RuleName, StringComparison.OrdinalIgnoreCase))
+                {
+                    commands.Add($"advfirewall firewall delete rule name=\"{LegacyRuleName}\"");
+                }
+                commands.Add($"advfirewall firewall delete rule name=\"{RuleNameUdp}\"");
+
+                var ran = await RunNetshBatchElevatedAsync(commands);
+                result = ran && !IsRuleConfigured();
+            }
 
             if (result)
             {

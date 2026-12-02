@@ -1,5 +1,13 @@
 # CHANGELOG - USBAnywhere Server
 
+## [3.5.2] - 2026-12-02
+
+### Changed & Fixed
+- **Instant `asInvoker` Launch & On-Demand Elevation (`app.manifest`, `App.xaml.cs`, `UsbipdService`, `FirewallService`, `DriverInstaller`, `USBAnywhere-Server.iss`)**:
+  - Switched Windows application manifest from `requireAdministrator` to `asInvoker` and installer post-install launch to `runascurrentuser`, eliminating silent/hidden UAC startup stalls.
+  - Elevated `usbipd` bind/unbind commands (`Verb = "runas"`), in-place `msiexec`/`winget` driver install/uninstall, and single-UAC batched `netsh -f` firewall rules on demand with clean UAC cancellation handling (`NativeErrorCode == 1223`).
+  - Added mutex-safe `App.TryRestartAsAdmin()` triggered from the clickable amber `USER`/`USUARIO` header badge (`MainWindow.xaml.cs`).
+
 ## [3.5.1] - 2026-12-02
 
 ### Fixed
