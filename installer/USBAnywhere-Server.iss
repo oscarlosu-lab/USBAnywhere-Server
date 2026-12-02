@@ -4,7 +4,7 @@
 
 #define MyAppName "USBAnywhere Server"
 #ifndef MyAppVersion
-#define MyAppVersion "3.5.0"
+#define MyAppVersion "3.5.1"
 #endif
 #define MyAppPublisher "oscarlosu-lab"
 #define MyAppURL "https://github.com/oscarlosu-lab/USBAnywhere-Server"
@@ -38,9 +38,15 @@ SetupIconFile={#SourceDir}\..\icon.ico
 Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
+[CustomMessages]
+spanish.StartupTask=Iniciar con Windows
+spanish.AdditionalOptionsGroup=Opciones adicionales:
+english.StartupTask=Start with Windows
+english.AdditionalOptionsGroup=Additional options:
+
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
-Name: "startupicon"; Description: "Iniciar con Windows / Start with Windows"; GroupDescription: "Options:"; Flags: unchecked
+Name: "startupicon"; Description: "{cm:StartupTask}"; GroupDescription: "{cm:AdditionalOptionsGroup}"; Flags: unchecked
 
 [Files]
 ; Main application
@@ -56,7 +62,7 @@ Source: "{#SourceDir}\CHANGELOG.md"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\{#MyAppExeName}"
-Name: "{group}\Uninstall {#MyAppName}"; Filename: "{uninstallexe}"
+Name: "{group}\{cm:UninstallProgram,{#MyAppName}}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
 [Registry]

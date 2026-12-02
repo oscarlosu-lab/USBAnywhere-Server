@@ -1,5 +1,12 @@
 # CHANGELOG - USBAnywhere Server
 
+## [3.5.1] - 2026-12-02
+
+### Fixed
+- **Runtime Version Display**: Show actual assembly version in server startup log and window header instead of stale hardcoded string (`755be8d`).
+- **Windows Installer Localization (`#27`)**: Localized Inno Setup tasks and uninstall shortcuts for English and Spanish via `[CustomMessages]` in `USBAnywhere-Server.iss`.
+- **macOS & Avahi Version Parity**: Synchronized Swift server UI, Bonjour TXT metadata, and Linux Avahi service template to `3.5.1`.
+
 ## [3.5.0] - 2026-11-27
 
 ### Added

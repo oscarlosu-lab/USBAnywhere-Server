@@ -37,7 +37,7 @@
 ### Steps
 
 1. Download the latest release from [GitHub Releases](https://github.com/oscarlosu-lab/USBAnywhere-Server/releases/latest)
-2. Run `USBAnywhere-Server_Setup_v3.5.0.exe` or extract `USBAnywhere-Server-v3.5.0-x64-Portable.zip`
+2. Run `USBAnywhere-Server_Setup_v3.5.1.exe` or extract `USBAnywhere-Server-v3.5.1-x64-Portable.zip`
 
 ---
 
