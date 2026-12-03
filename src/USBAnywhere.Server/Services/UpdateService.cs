@@ -17,7 +17,7 @@ public class UpdateService
     private const string GITHUB_REPO = "oscarlosu-lab/USBAnywhere-Server";
     private const string GITHUB_MONOREPO = "oscarlosu-lab/USBAnywhere";
     private static readonly string APP_VERSION = System.Reflection.Assembly.GetExecutingAssembly()
-        .GetName().Version?.ToString(3) ?? "3.5.2";
+        .GetName().Version?.ToString(3) ?? "3.5.3";
     public static string CurrentVersion => APP_VERSION;
 
     public async Task<UpdateInfo> CheckForUpdatesAsync()
