@@ -1,5 +1,14 @@
 # CHANGELOG - USBAnywhere Server
 
+## [3.5.3] - 2026-12-03
+
+### Added & Fixed
+- **Strict Portable `usbipd-win` Detection (`DriverInstaller`, `UsbipdService`)**: Requires `HKLM\SOFTWARE\usbipd-win\Devices` and `<APPLICATIONFOLDER>\usbipd.exe` so the portable server prompts for driver installation cleanly before polling USB devices.
+- **Game Controller OEM Name Resolution (`GameControllerNameService`, `UsbipdService`)**: Resolves friendly wheel, pedal, throttle, and HOTAS names from the Windows Joystick OEM registry instead of generic `USB Input Device` labels.
+- **SimRacing & Flight-Sim Icons (`DeviceIconHelper`)**: Added CAMMUS (`0x3416`), Moza Racing (`0x346E`), Thrustmaster (`0x044F`), Fanatec (`0x0EB7`), VKB (`0x231D`), VIRPIL (`0x3344`), WinWing (`0x4098`), and sim-rig keywords (`wheel`, `throttle`, `rudder`, `pedal`, `hotas`, `yoke`).
+- **Verification**: `106/106` xUnit tests passing (`ServerImprovementsTests` added).
+- **Community Credits**: Special thanks to **[@drowhunter](https://github.com/drowhunter)** (from the Yaw U Extreme Flight Discord / `drowhunter/USBAnywhere-Server`) for identifying and prototyping these improvements.
+
 ## [3.5.2] - 2026-12-02
 
 ### Changed & Fixed

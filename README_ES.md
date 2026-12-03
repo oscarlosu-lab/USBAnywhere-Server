@@ -2,7 +2,7 @@
 
 🌐 **Language / Idioma:** [English](README.md) | **Español**
 
-**v3.5.2** | [🌍 Sitio Web Oficial](https://oscarlosu-lab.github.io/USBAnywhere/) | [📦 Releases y Descargas](https://github.com/oscarlosu-lab/USBAnywhere-Server/releases/latest) | [🔗 Cliente USBAnywhere](https://github.com/oscarlosu-lab/USBAnywhere) | [📱 USBAnywhere Android](https://github.com/oscarlosu-lab/USBAnywhere-Android) | [💬 Comunidad Reddit](https://www.reddit.com/r/UsbAnywhere/) | [📖 Manual Windows](docs/USAGE_ES.md) | [🍎 Manual macOS](docs/USAGE_MACOS_ES.md) | [🛠️ Solución de Problemas](docs/TROUBLESHOOTING_ES.md)
+**v3.5.3** | [🌍 Sitio Web Oficial](https://oscarlosu-lab.github.io/USBAnywhere/) | [📦 Releases y Descargas](https://github.com/oscarlosu-lab/USBAnywhere-Server/releases/latest) | [🔗 Cliente USBAnywhere](https://github.com/oscarlosu-lab/USBAnywhere) | [📱 USBAnywhere Android](https://github.com/oscarlosu-lab/USBAnywhere-Android) | [💬 Comunidad Reddit](https://www.reddit.com/r/UsbAnywhere/) | [📖 Manual Windows](docs/USAGE_ES.md) | [🍎 Manual macOS](docs/USAGE_MACOS_ES.md) | [🛠️ Solución de Problemas](docs/TROUBLESHOOTING_ES.md)
 
 **Comparte periféricos USB locales desde PCs Windows y Apple Macs a través de tu red doméstica o VPN.**
 
@@ -32,6 +32,12 @@ Parte del **[Ecosistema de Código Abierto USBAnywhere v3.0+](https://github.com
 > **¿Necesitas el Cliente en su lugar?** Instala **[USBAnywhere](https://github.com/oscarlosu-lab/USBAnywhere)** en el equipo Windows/Linux donde quieras *usar* el dispositivo USB remoto. (Los hosts Linux/Raspberry Pi usan `scripts/install-server.sh` desde ese repositorio; `USBAnywhere-Server` es solo para equipos anfitriones **Windows y macOS**, y `SnakeUSBIP` es la rama de pruebas en migración hacia **USBAnywhere**, el producto final recomendado.)
 
 ---
+
+## 🆕 Novedades en v3.5.3
+
+- 🎮 **Nombres Reales OEM de Mandos y Simuladores (`GameControllerNameService`)**: Resuelve nombres reales de volantes, pedales, aceleradores y HOTAS desde el registro Joystick OEM de Windows en lugar de `USB Input Device`, junto con iconos para `CAMMUS`, `Moza`, `Thrustmaster`, `Fanatec`, `VKB`, `VIRPIL` y `WinWing`.
+- 🔧 **Detección Estricta de `usbipd-win` en Modo Portable (`DriverInstaller`, `UsbipdService`)**: Verifica la subclave `Devices` del registro para ofrecer la instalación del driver antes de consultar dispositivos USB.
+- 🙏 **Créditos**: Gracias a **[@drowhunter](https://github.com/drowhunter)** por las mejoras de nombres OEM de simuladores/joysticks y detección del driver portable.
 
 ## 🆕 Novedades en v3.5.2
 
@@ -74,7 +80,7 @@ Parte del **[Ecosistema de Código Abierto USBAnywhere v3.0+](https://github.com
 
 ## 🚀 Inicio Rápido — Servidor Windows
 
-1. Descarga `USBAnywhere-Server_Setup_v3.3.2.exe` o el archivo ZIP portable desde [USBAnywhere Server Releases (v3.3.2)](https://github.com/oscarlosu-lab/USBAnywhere-Server/releases/tag/v3.3.2).
+1. Descarga `USBAnywhere-Server_Setup_v3.5.3.exe` o el archivo ZIP portable desde [USBAnywhere Server Releases (v3.5.3)](https://github.com/oscarlosu-lab/USBAnywhere-Server/releases/tag/v3.5.3).
 2. Ejecuta `USBAnywhere-Server.exe` como Administrador.
 3. Haz clic en **📤 Compartir** en cualquier periférico (o en **⚡ Compartir Todo**).
 4. Haz clic en la **etiqueta verde con la IP** en la barra superior para copiar la dirección de tu servidor.
