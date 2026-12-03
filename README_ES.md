@@ -81,7 +81,7 @@ Parte del **[Ecosistema de Código Abierto USBAnywhere v3.0+](https://github.com
 ## 🚀 Inicio Rápido — Servidor Windows
 
 1. Descarga `USBAnywhere-Server_Setup_v3.5.3.exe` o el archivo ZIP portable desde [USBAnywhere Server Releases (v3.5.3)](https://github.com/oscarlosu-lab/USBAnywhere-Server/releases/tag/v3.5.3).
-2. Ejecuta `USBAnywhere-Server.exe` como Administrador.
+2. Inicia `USBAnywhere-Server.exe` normalmente (`asInvoker`, sin pedir UAC al abrir; la elevación se solicita bajo demanda solo al instalar o vincular drivers).
 3. Haz clic en **📤 Compartir** en cualquier periférico (o en **⚡ Compartir Todo**).
 4. Haz clic en la **etiqueta verde con la IP** en la barra superior para copiar la dirección de tu servidor.
 5. Abre **[USBAnywhere Client](https://github.com/oscarlosu-lab/USBAnywhere)** en tu PC cliente, escribe la IP y ¡conéctate!
@@ -175,8 +175,12 @@ usbanywhere-ctl logs
 
 ## ⚙️ Requisitos
 
-- **Windows**: Windows 10/11 (x64), permisos de Administrador, puerto TCP 3240.
+- **Windows**: Windows 10/11 (x64), arranque estándar (`asInvoker`; elevación UAC bajo demanda para instalación/bind de drivers), puerto TCP 3240.
 - **macOS**: macOS 12 Monterey o superior (Apple Silicon M1/M2/M3/M4 o Intel x86_64), puerto TCP 3240.
+
+## 🙏 Créditos
+
+- **[@drowhunter](https://github.com/drowhunter)** — Feedback y pruebas para el arranque `asInvoker` con elevación UAC bajo demanda en Windows.
 
 ## 📄 Licencia
 
