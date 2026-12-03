@@ -16,6 +16,13 @@ public static class DeviceIconHelper
         { 0x1038, "🎮" }, // SteelSeries
         { 0x1B1C, "🎮" }, // Corsair
         { 0x054C, "🎮" }, // Sony
+        { 0x3416, "🎮" }, // CAMMUS
+        { 0x346E, "🎮" }, // Moza Racing
+        { 0x044F, "🎮" }, // Thrustmaster
+        { 0x0EB7, "🎮" }, // Fanatec
+        { 0x231D, "🎮" }, // VKB
+        { 0x3344, "🎮" }, // VIRPIL
+        { 0x4098, "🎮" }, // WinWing
         { 0x057E, "🎮" }, // Nintendo
         { 0x0781, "💾" }, // SanDisk
         { 0x0951, "💾" }, // Kingston
@@ -49,7 +56,10 @@ public static class DeviceIconHelper
             return "⌨️";
         if (descLower.Contains("mouse") || descLower.Contains("ratón") || descLower.Contains("raton"))
             return "🖱️";
-        if (descLower.Contains("gamepad") || descLower.Contains("controller") || descLower.Contains("joystick"))
+        if (descLower.Contains("gamepad") || descLower.Contains("controller") || descLower.Contains("joystick") ||
+            descLower.Contains("wheel") || descLower.Contains("volante") || descLower.Contains("throttle") ||
+            descLower.Contains("rudder") || descLower.Contains("pedal") || descLower.Contains("hotas") ||
+            descLower.Contains("yoke"))
             return "🎮";
         if (descLower.Contains("headset") || descLower.Contains("headphone") || descLower.Contains("auricular"))
             return "🎧";
@@ -89,7 +99,10 @@ public static class DeviceIconHelper
 
         if (descLower.Contains("keyboard") || descLower.Contains("teclado")) return isEs ? "Teclado" : "Keyboard";
         if (descLower.Contains("mouse") || descLower.Contains("ratón") || descLower.Contains("raton")) return isEs ? "Ratón" : "Mouse";
-        if (descLower.Contains("gamepad") || descLower.Contains("controller")) return isEs ? "Mando / Juego" : "Game Controller";
+        if (descLower.Contains("gamepad") || descLower.Contains("controller") || descLower.Contains("joystick") ||
+            descLower.Contains("wheel") || descLower.Contains("volante") || descLower.Contains("throttle") ||
+            descLower.Contains("rudder") || descLower.Contains("pedal") || descLower.Contains("hotas") ||
+            descLower.Contains("yoke")) return isEs ? "Mando / Juego" : "Game Controller";
         if (descLower.Contains("headset") || descLower.Contains("headphone")) return isEs ? "Auriculares" : "Headset";
         if (descLower.Contains("microphone") || descLower.Contains("micrófono")) return isEs ? "Micrófono" : "Microphone";
         if (descLower.Contains("webcam") || descLower.Contains("camera") || descLower.Contains("cámara")) return isEs ? "Cámara / Webcam" : "Camera";

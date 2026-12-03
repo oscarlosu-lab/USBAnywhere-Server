@@ -19,35 +19,44 @@ public class DriverInstaller
 {
     public event EventHandler<string>? LogMessage;
 
-    public bool IsUsbipdInstalled()
+    public bool IsUsbipdInstalled() => GetInstalledUsbipdPath() != null;
+
+    public static string? GetInstalledUsbipdPath()
     {
-        using var key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\usbipd-win");
-        if (key != null) return true;
-
-        var programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
-        var usbipdPath = Path.Combine(programFiles, "usbipd-win", "usbipd.exe");
-        if (File.Exists(usbipdPath)) return true;
-
         try
         {
-            var psi = new ProcessStartInfo
-            {
-                FileName = "usbipd.exe",
-                Arguments = "--version",
-                UseShellExecute = false,
-                RedirectStandardOutput = true,
-                CreateNoWindow = true
-            };
-            using var process = Process.Start(psi);
-            if (process != null)
-            {
-                process.WaitForExit(3000);
-                return process.ExitCode == 0;
-            }
+            using var key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\usbipd-win");
+            using var devices = key?.OpenSubKey("Devices");
+            var folder = key?.GetValue("APPLICATIONFOLDER") as string;
+            return ResolveInstalledUsbipdPath(
+                hasDevicesSubkey: devices != null,
+                applicationFolder: folder,
+                programFilesFolder: Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+                fileExists: File.Exists);
         }
-        catch { }
+        catch
+        {
+            return null;
+        }
+    }
 
-        return false;
+    public static string? ResolveInstalledUsbipdPath(
+        bool hasDevicesSubkey,
+        string? applicationFolder,
+        string programFilesFolder,
+        Func<string, bool> fileExists)
+    {
+        if (!hasDevicesSubkey)
+        {
+            return null;
+        }
+
+        var folder = string.IsNullOrWhiteSpace(applicationFolder)
+            ? Path.Combine(programFilesFolder, "usbipd-win")
+            : applicationFolder.Trim();
+
+        var path = Path.Combine(folder, "usbipd.exe");
+        return Path.IsPathFullyQualified(path) && fileExists(path) ? path : null;
     }
 
     public bool IsRunningAsAdmin()

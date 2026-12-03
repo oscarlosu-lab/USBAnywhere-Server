@@ -22,6 +22,7 @@ public class UsbipdService : IDisposable
     private string _usbipdPath = "usbipd.exe";
     private Dictionary<string, string> _wmiDeviceCache = new();
     private Dictionary<string, string> _wmiRevCache = new();
+    private Dictionary<string, IReadOnlyList<string>> _gameControllerNameCache = new(StringComparer.OrdinalIgnoreCase);
     private DateTime _lastWmiCacheUpdate = DateTime.MinValue;
     private readonly object _wmiCacheLock = new();
 
@@ -50,21 +51,20 @@ public class UsbipdService : IDisposable
 
     private void Initialize()
     {
-        var programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
-        var systemPath = Path.Combine(programFiles, "usbipd-win", "usbipd.exe");
+        var installedPath = DriverInstaller.GetInstalledUsbipdPath();
         var bundledPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "drivers", "usbipd.exe");
 
-        if (File.Exists(systemPath))
+        if (installedPath != null)
         {
-            _usbipdPath = systemPath;
+            _usbipdPath = installedPath;
             IsUsbipdAvailable = true;
         }
-        else if (CheckUsbipdInPath())
+        else if (IsUsbipdRegistryPresent() && CheckUsbipdInPath())
         {
             _usbipdPath = "usbipd.exe";
             IsUsbipdAvailable = true;
         }
-        else if (File.Exists(bundledPath) && IsUsbipdRegistryPresent())
+        else if (IsUsbipdRegistryPresent() && File.Exists(bundledPath))
         {
             _usbipdPath = bundledPath;
             IsUsbipdAvailable = CheckExecutable(bundledPath);
@@ -81,7 +81,8 @@ public class UsbipdService : IDisposable
         try
         {
             using var key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\usbipd-win");
-            return key != null;
+            using var devices = key?.OpenSubKey("Devices");
+            return devices != null;
         }
         catch
         {
@@ -202,6 +203,14 @@ public class UsbipdService : IDisposable
                     devices.Add(device);
                 }
             }
+
+            Dictionary<string, IReadOnlyList<string>> controllerCacheSnapshot;
+            lock (_wmiCacheLock)
+            {
+                controllerCacheSnapshot = _gameControllerNameCache;
+            }
+
+            GameControllerNameService.Apply(devices, controllerCacheSnapshot);
         }
         catch (Exception ex)
         {
@@ -254,10 +263,13 @@ public class UsbipdService : IDisposable
                     }
                 }
 
+                var newControllerNames = GameControllerNameService.LoadRegistryOemNames();
+
                 lock (_wmiCacheLock)
                 {
                     _wmiDeviceCache = newCache;
                     _wmiRevCache = newRevCache;
+                    _gameControllerNameCache = newControllerNames;
                     _lastWmiCacheUpdate = DateTime.Now;
                 }
             }
