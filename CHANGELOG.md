@@ -1,5 +1,15 @@
 # CHANGELOG - USBAnywhere Server
 
+## [3.5.4] - 2026-12-04
+
+### Fixed & Hardened
+- **macOS `IOUSBHost` Real USB Transport & Concurrency Hardening (`#14`)**:
+  - Wired `IOUSBHostSession` into `URBHandler` (`makeTransport(for:)`) and rejected `OP_REQ_IMPORT` cleanly before `OP_REP_IMPORT OK` if `deviceCapture` fails instead of silently falling back to synthetic replies.
+  - Replaced the global concurrent URB pool with per-`(endpoint, direction)` FIFO serial queues (`EndpointQueuePool`) and `maxPendingURBs = 128` back-pressure (`-EAGAIN`), preserving strict USB ordering without blocking `CMD_UNLINK`.
+  - Enabled idle-safe `completionTimeout: 0` on IN/OUT pipes with `IOUSBHostPipe.__abort(with: .synchronous)` on `CMD_UNLINK` and disconnect, skipped queued unlinked URBs via `CancelRegistry.consumeIfCancelled(_:)`, fixed OUT `actualLength` & Zero-Length Packets (`nil` `NSMutableData?`), atomic `RET_UNLINK` (`-104`/`0`), `CLEAR_FEATURE(ENDPOINT_HALT)` `clearStall()`, Control/Bulk IN length clamping, `SO_KEEPALIVE` + `EAGAIN` retry/clean shutdown, and thread-safe `isRunning`/`lastInitError`.
+- **Verification**: `106/106` .NET 9 xUnit + `20/20` macOS Swift XCTest passing (`5` `DiscoveryTests` + `15` `ProtocolTests`).
+- **Community Credits**: Special thanks to **[@wxz2672554287](https://github.com/wxz2672554287)** for diagnosing and contributing the initial macOS `IOUSBHostSession` transport & `EAGAIN` keepalive fix (`#14`).
+
 ## [3.5.3] - 2026-12-03
 
 ### Added & Fixed
