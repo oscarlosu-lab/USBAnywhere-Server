@@ -231,8 +231,9 @@ public final class USBIPServer {
 
         // Capture real IOUSBHost transport BEFORE replying OP_REP_IMPORT OK, so failed captures
         // never silently fall back to synthetic replies on live macOS hardware.
+        let transport: USBDeviceTransport?
         #if canImport(IOUSBHost)
-        guard let transport: USBDeviceTransport? = makeTransport(for: targetDev) else {
+        guard let capturedTransport = makeTransport(for: targetDev) else {
             emitLog("❌ Rejecting import for [\(targetDev.busId)]: IOUSBHost capture failed (\(IOUSBHostSession.lastInitError ?? "no IORegistry match"))")
             if !AutoBindManager.shared.isAutoBound(vidPid: targetDev.vidPidString) {
                 _ = IOKitDeviceManager.shared.unbindDevice(busId: targetDev.busId)
@@ -241,8 +242,9 @@ public final class USBIPServer {
             _ = writeExact(fd: fd, data: errReply)
             return false
         }
+        transport = capturedTransport
         #else
-        let transport: USBDeviceTransport? = nil
+        transport = nil
         #endif
         
         emitLog("🔗 Attaching device [\(targetDev.busId)] \(targetDev.displayName)...")
