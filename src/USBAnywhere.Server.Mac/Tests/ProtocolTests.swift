@@ -173,11 +173,11 @@ final class ProtocolTests: XCTestCase {
     }
 
     private final class MockTransport: USBDeviceTransport {
-        func controlTransfer(bmRequestType: UInt8, bRequest: UInt8, wValue: UInt16, wIndex: UInt16, data: Data?, maxLength: Int) -> Data? {
-            return Data([0xAA, 0xBB])
+        func controlTransfer(bmRequestType: UInt8, bRequest: UInt8, wValue: UInt16, wIndex: UInt16, data: Data?, maxLength: Int) -> USBTransferResult {
+            return .ok(Data([0xAA, 0xBB]))
         }
-        func bulkOrInterruptTransfer(endpoint: UInt8, direction: UInt32, data: Data?, maxLength: Int) -> Data? {
-            return Data([0xCC, 0xDD, 0xEE])
+        func bulkOrInterruptTransfer(endpoint: UInt8, direction: UInt32, data: Data?, maxLength: Int) -> USBTransferResult {
+            return .ok(Data([0xCC, 0xDD, 0xEE]))
         }
         func close() {}
     }
@@ -197,5 +197,69 @@ final class ProtocolTests: XCTestCase {
         )
         let reply = handler.handleSubmit(cmd: cmd)
         XCTAssertEqual(reply.suffix(3), Data([0xCC, 0xDD, 0xEE]))
+    }
+
+    private final class FailingTransport: USBDeviceTransport {
+        func controlTransfer(bmRequestType: UInt8, bRequest: UInt8, wValue: UInt16, wIndex: UInt16, data: Data?, maxLength: Int) -> USBTransferResult {
+            return .fail(-32)
+        }
+        func bulkOrInterruptTransfer(endpoint: UInt8, direction: UInt32, data: Data?, maxLength: Int) -> USBTransferResult {
+            return .fail(-110)
+        }
+        func close() {}
+    }
+
+    private func retField(_ data: Data, _ offset: Int) -> UInt32 {
+        let bytes = [UInt8](data[offset..<offset + 4])
+        return (UInt32(bytes[0]) << 24) | (UInt32(bytes[1]) << 16) | (UInt32(bytes[2]) << 8) | UInt32(bytes[3])
+    }
+
+    private func sampleDevice() -> USBDeviceInfo {
+        USBDeviceInfo(
+            busId: "1-9", path: "/usb/1-9", busNum: 1, devNum: 9,
+            speed: USBIPConstants.speedHigh, idVendor: 0x1209, idProduct: 0x5541,
+            bcdDevice: 0x0100, bDeviceClass: 0, bDeviceSubClass: 0, bDeviceProtocol: 0,
+            bConfigurationValue: 1, bNumConfigurations: 1, bNumInterfaces: 1
+        )
+    }
+
+    /// A live transport's failure must reach the client as that URB's own errno.
+    func testTransportErrorIsPropagated() {
+        let handler = URBHandler(device: sampleDevice(), transport: FailingTransport())
+        let cmd = USBIPPackets.CmdSubmit(
+            seqnum: 8, devid: 1, direction: USBIPConstants.dirIn, ep: 1,
+            transferFlags: 0, transferBufferLength: 3, startFrame: 0,
+            numberOfPackets: 0, interval: 0, setup: Data(), transferBuffer: Data()
+        )
+        let reply = handler.handleSubmit(cmd: cmd)
+        XCTAssertEqual(Int32(bitPattern: retField(reply, 20)), -110)
+        XCTAssertEqual(retField(reply, 24), 0)
+    }
+
+    /// Without a transport the legacy synthetic reply is unchanged (status 0, zeroed payload).
+    func testNilTransportKeepsSyntheticReply() {
+        let handler = URBHandler(device: sampleDevice())
+        let cmd = USBIPPackets.CmdSubmit(
+            seqnum: 9, devid: 1, direction: USBIPConstants.dirIn, ep: 2,
+            transferFlags: 0, transferBufferLength: 4, startFrame: 0,
+            numberOfPackets: 0, interval: 0, setup: Data(), transferBuffer: Data()
+        )
+        let reply = handler.handleSubmit(cmd: cmd)
+        XCTAssertEqual(Int32(bitPattern: retField(reply, 20)), 0)
+        XCTAssertEqual(retField(reply, 24), 4)
+    }
+
+    func testCancelRegistryTracksUnlinkSeqnum() {
+        let registry = CancelRegistry()
+        registry.register(42)
+        registry.cancel(42)
+        XCTAssertTrue(registry.complete(42))
+
+        registry.register(43)
+        XCTAssertFalse(registry.complete(43))
+
+        registry.cancel(99)
+        registry.register(99)
+        XCTAssertFalse(registry.complete(99))
     }
 }

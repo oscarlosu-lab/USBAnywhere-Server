@@ -29,21 +29,38 @@ public final class URBHandler {
                 let wVal = UInt16(cmd.setup[2]) | (UInt16(cmd.setup[3]) << 8)
                 let wIdx = UInt16(cmd.setup[4]) | (UInt16(cmd.setup[5]) << 8)
                 let wLen = Int(UInt16(cmd.setup[6]) | (UInt16(cmd.setup[7]) << 8))
-                if let realData = tx.controlTransfer(bmRequestType: bmReq, bRequest: bReq, wValue: wVal, wIndex: wIdx, data: cmd.transferBuffer, maxLength: wLen) {
+                let result = tx.controlTransfer(bmRequestType: bmReq, bRequest: bReq, wValue: wVal, wIndex: wIdx, data: cmd.transferBuffer, maxLength: wLen)
+                if let realData = result.data {
                     return USBIPPackets.encodeRetSubmit(
                         seqnum: cmd.seqnum, devid: cmd.devid, direction: direction,
                         ep: 0, status: 0, actualLength: UInt32(realData.count), transferData: realData
                     )
                 }
+                // A live device is attached: never fabricate a successful empty reply for a
+                // request it refused. The transport hands back this URB's own errno.
+                return USBIPPackets.encodeRetSubmit(
+                    seqnum: cmd.seqnum, devid: cmd.devid, direction: direction,
+                    ep: 0, status: result.error ?? -32,
+                    actualLength: 0
+                )
             }
             return handleControlTransfer(cmd: cmd)
         }
 
-        if let tx = transport,
-           let realPayload = tx.bulkOrInterruptTransfer(endpoint: UInt8(ep & 0xFF), direction: direction, data: cmd.transferBuffer, maxLength: Int(bufferLength)) {
+        if let tx = transport {
+            let result = tx.bulkOrInterruptTransfer(endpoint: UInt8(ep & 0xFF), direction: direction, data: cmd.transferBuffer, maxLength: Int(bufferLength))
+            if let realPayload = result.data {
+                return USBIPPackets.encodeRetSubmit(
+                    seqnum: cmd.seqnum, devid: cmd.devid, direction: direction,
+                    ep: ep, status: 0, actualLength: UInt32(realPayload.count), transferData: realPayload
+                )
+            }
+            // Same policy as EP0: a live device's failure is reported, not masked by a
+            // synthetic success. transport == nil keeps the legacy behaviour below.
             return USBIPPackets.encodeRetSubmit(
                 seqnum: cmd.seqnum, devid: cmd.devid, direction: direction,
-                ep: ep, status: 0, actualLength: UInt32(realPayload.count), transferData: realPayload
+                ep: ep, status: result.error ?? -32,
+                actualLength: 0
             )
         }
         

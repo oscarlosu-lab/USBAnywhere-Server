@@ -262,19 +262,10 @@ public final class IOKitDeviceManager {
         let bNumConfigurations = (getProperty(service, key: "bNumConfigurations") as? NSNumber)?.uint8Value ?? 1
         let bConfigurationValue = (getProperty(service, key: "bConfigurationValue") as? NSNumber)?.uint8Value ?? 1
         
-        let locationId = (getProperty(service, key: "locationID") as? NSNumber)?.uint32Value ?? 0
-        let busNum = max(1, (locationId >> 24) & 0xFF)
-        let usbAddr = (getProperty(service, key: "USB Address") as? NSNumber)?.uint32Value
-            ?? (getProperty(service, key: kUSBDevicePropertyAddress) as? NSNumber)?.uint32Value
-        var portNibbles: [UInt32] = []
-        for shift in stride(from: 20, through: 0, by: -4) {
-            let nibble = (locationId >> shift) & 0x0F
-            if nibble == 0 { break }
-            portNibbles.append(nibble)
-        }
-        let devNum = usbAddr ?? max(1, (locationId >> 16) & 0xFF)
-        let portChain = portNibbles.isEmpty ? "\(devNum)" : portNibbles.map(String.init).joined(separator: ".")
-        let busId = usbAddr != nil ? "\(busNum)-\(usbAddr!)" : "\(busNum)-\(portChain)"
+        guard let location = deviceLocation(for: service) else { return nil }
+        let busId = location.busId
+        let busNum = location.busNum
+        let devNum = location.devNum
         let path = "/sys/devices/pci0000:00/0000:00:14.0/usb\(busNum)/\(busId)"
         
         // Strings
@@ -323,6 +314,66 @@ public final class IOKitDeviceManager {
         )
     }
     
+    private struct DeviceLocation {
+        let busId: String
+        let busNum: UInt32
+        let devNum: UInt32
+    }
+
+    /// Single source of truth for the USB/IP busId derivation (logical port chain or
+    /// "USB Address"), shared by enumeration and by the IOUSBHost capture lookup.
+    private func deviceLocation(for service: io_service_t) -> DeviceLocation? {
+        let locationId = (getProperty(service, key: "locationID") as? NSNumber)?.uint32Value ?? 0
+        let busNum = max(1, (locationId >> 24) & 0xFF)
+        let usbAddr = (getProperty(service, key: "USB Address") as? NSNumber)?.uint32Value
+            ?? (getProperty(service, key: kUSBDevicePropertyAddress) as? NSNumber)?.uint32Value
+        if let addr = usbAddr {
+            return DeviceLocation(busId: "\(busNum)-\(addr)", busNum: busNum, devNum: addr)
+        }
+        var portNibbles: [UInt32] = []
+        for shift in stride(from: 20, through: 0, by: -4) {
+            let nibble = (locationId >> shift) & 0x0F
+            if nibble == 0 { break }
+            portNibbles.append(nibble)
+        }
+        let devNum = max(1, (locationId >> 16) & 0xFF)
+        let portChain = portNibbles.isEmpty ? "\(devNum)" : portNibbles.map(String.init).joined(separator: ".")
+        return DeviceLocation(busId: "\(busNum)-\(portChain)", busNum: busNum, devNum: devNum)
+    }
+
+    /// Returns retained IOKit services for a busId: the USB device nub plus its interface
+    /// nubs, ready for `IOUSBHostDevice`/`IOUSBHostInterface(__ioService:)`.
+    /// The caller owns the returned references and must `IOObjectRelease` every one.
+    public func ioServices(for busId: String) -> (device: io_service_t, interfaces: [io_service_t])? {
+        let matchingDict = IOServiceMatching(kIOUSBDeviceClassName)
+        var iterator: io_iterator_t = 0
+        guard IOServiceGetMatchingServices(kIOMainPortDefault, matchingDict, &iterator) == KERN_SUCCESS else {
+            return nil
+        }
+        defer { IOObjectRelease(iterator) }
+
+        while case let service = IOIteratorNext(iterator), service != 0 {
+            guard deviceLocation(for: service)?.busId == busId else {
+                IOObjectRelease(service)
+                continue
+            }
+            var interfaces: [io_service_t] = []
+            var childIterator: io_iterator_t = 0
+            if IORegistryEntryGetChildIterator(service, kIOServicePlane, &childIterator) == KERN_SUCCESS {
+                defer { IOObjectRelease(childIterator) }
+                while case let child = IOIteratorNext(childIterator), child != 0 {
+                    if IOObjectConformsTo(child, kIOUSBInterfaceClassName) != 0 {
+                        interfaces.append(child)   // ownership handed to the caller
+                    } else {
+                        IOObjectRelease(child)
+                    }
+                }
+            }
+            return (service, interfaces)
+        }
+        return nil
+    }
+
     private func extractInterfaces(parentService: io_service_t) -> [USBInterfaceInfo] {
         var interfaces: [USBInterfaceInfo] = []
         var iterator: io_iterator_t = 0
