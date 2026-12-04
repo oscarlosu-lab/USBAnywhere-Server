@@ -261,7 +261,7 @@ public final class IOUSBHostSession: USBDeviceTransport {
                 }
                 while sem.wait(timeout: .now() + 0.25) == .timedOut {
                     if isAborted(shouldAbort) {
-                        try? pipe.abort()
+                        try? pipe.abort(with: .synchronous)
                         _ = sem.wait(timeout: .now() + 1.0)
                         return .fail(-104)   // ECONNRESET
                     }
@@ -289,12 +289,12 @@ public final class IOUSBHostSession: USBDeviceTransport {
                 let deadline = DispatchTime.now() + 5.0
                 while sem.wait(timeout: .now() + 0.25) == .timedOut {
                     if isAborted(shouldAbort) {
-                        try? pipe.abort()
+                        try? pipe.abort(with: .synchronous)
                         _ = sem.wait(timeout: .now() + 1.0)
                         return .fail(-104)   // ECONNRESET
                     }
                     if DispatchTime.now() >= deadline {
-                        try? pipe.abort()
+                        try? pipe.abort(with: .synchronous)
                         _ = sem.wait(timeout: .now() + 1.0)
                         return .fail(-110)   // ETIMEDOUT
                     }
@@ -315,7 +315,7 @@ public final class IOUSBHostSession: USBDeviceTransport {
         let pipe = pipes[epAddr]
         lock.unlock()
         if let pipe = pipe {
-            try? pipe.abort()
+            try? pipe.abort(with: .synchronous)
         }
     }
 
@@ -325,7 +325,7 @@ public final class IOUSBHostSession: USBDeviceTransport {
         let activePipes = Array(pipes.values)
         lock.unlock()
         for pipe in activePipes {
-            try? pipe.abort()
+            try? pipe.abort(with: .synchronous)
         }
     }
 

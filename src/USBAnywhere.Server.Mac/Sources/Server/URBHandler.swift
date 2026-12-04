@@ -34,7 +34,7 @@ public final class URBHandler {
                 let result = tx.controlTransfer(bmRequestType: bmReq, bRequest: bReq, wValue: wVal, wIndex: wIdx, data: cmd.transferBuffer, maxLength: effectiveMaxLen)
                 if let realData = result.data {
                     let clampedData = isIn && realData.count > Int(bufferLength) ? Data(realData.prefix(Int(bufferLength))) : realData
-                    let outLen = result.actualLength ?? UInt32(cmd.transferBuffer?.count ?? Int(cmd.transferBufferLength))
+                    let outLen = result.actualLength ?? UInt32(cmd.transferBuffer.isEmpty ? Int(cmd.transferBufferLength) : cmd.transferBuffer.count)
                     return USBIPPackets.encodeRetSubmit(
                         seqnum: cmd.seqnum, devid: cmd.devid, direction: direction,
                         ep: 0, status: 0,
@@ -58,7 +58,7 @@ public final class URBHandler {
             if let realPayload = result.data {
                 let isIn = direction == USBIPConstants.dirIn
                 let clampedPayload = isIn && realPayload.count > Int(bufferLength) ? Data(realPayload.prefix(Int(bufferLength))) : realPayload
-                let outLen = result.actualLength ?? UInt32(cmd.transferBuffer?.count ?? Int(cmd.transferBufferLength))
+                let outLen = result.actualLength ?? UInt32(cmd.transferBuffer.isEmpty ? Int(cmd.transferBufferLength) : cmd.transferBuffer.count)
                 return USBIPPackets.encodeRetSubmit(
                     seqnum: cmd.seqnum, devid: cmd.devid, direction: direction,
                     ep: ep, status: 0,
