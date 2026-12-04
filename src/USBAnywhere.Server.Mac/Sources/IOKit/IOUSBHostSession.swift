@@ -12,18 +12,20 @@ import Foundation
 public struct USBTransferResult {
     public let data: Data?
     public let error: Int32?
+    public let actualLength: UInt32?
 
-    public init(data: Data?, error: Int32?) {
+    public init(data: Data?, error: Int32?, actualLength: UInt32? = nil) {
         self.data = data
         self.error = error
+        self.actualLength = actualLength
     }
 
-    public static func ok(_ data: Data) -> USBTransferResult {
-        USBTransferResult(data: data, error: nil)
+    public static func ok(_ data: Data, actualLength: UInt32? = nil) -> USBTransferResult {
+        USBTransferResult(data: data, error: nil, actualLength: actualLength)
     }
 
     public static func fail(_ errno: Int32) -> USBTransferResult {
-        USBTransferResult(data: nil, error: errno)
+        USBTransferResult(data: nil, error: errno, actualLength: nil)
     }
 }
 
@@ -129,7 +131,7 @@ public final class IOUSBHostSession: USBDeviceTransport {
             guard let buffer = NSMutableData(length: max(1, maxLength)) else { return .fail(-12) }   // ENOMEM
             do {
                 try dev.__send(request, data: buffer, bytesTransferred: &bytesTransferred, completionTimeout: 1.5)
-                return .ok(Data(bytes: buffer.bytes, count: max(0, bytesTransferred)))
+                return .ok(Data(bytes: buffer.bytes, count: max(0, min(bytesTransferred, buffer.length))))
             } catch {
                 return .fail(Self.linuxErrno(Int32(truncatingIfNeeded: (error as NSError).code)))
             }
@@ -137,7 +139,7 @@ public final class IOUSBHostSession: USBDeviceTransport {
             let outBuf = data.map { NSMutableData(data: $0) }
             do {
                 try dev.__send(request, data: outBuf, bytesTransferred: &bytesTransferred, completionTimeout: 1.5)
-                return .ok(Data())
+                return .ok(Data(), actualLength: UInt32(max(0, bytesTransferred)))
             } catch {
                 return .fail(Self.linuxErrno(Int32(truncatingIfNeeded: (error as NSError).code)))
             }
@@ -196,18 +198,21 @@ public final class IOUSBHostSession: USBDeviceTransport {
             } catch {
                 return .fail(Self.linuxErrno(Int32(truncatingIfNeeded: (error as NSError).code)))
             }
-        } else if let outData = data {
+        } else {
+            let outData = data ?? Data()
             let buf = NSMutableData(data: outData)
             let sem = DispatchSemaphore(value: 0)
             var ioStatus: IOReturn = kIOReturnError
+            var transferred: Int = 0
             do {
-                try pipe.enqueueIORequest(with: buf, completionTimeout: 1.5) { status, _ in
+                try pipe.enqueueIORequest(with: buf, completionTimeout: 1.5) { status, bytes in
                     ioStatus = status
+                    transferred = bytes
                     sem.signal()
                 }
                 if sem.wait(timeout: .now() + 2.0) == .success {
                     if ioStatus == kIOReturnSuccess {
-                        return .ok(Data())
+                        return .ok(Data(), actualLength: UInt32(max(0, transferred)))
                     }
                     return .fail(Self.linuxErrno(ioStatus))
                 }
@@ -216,7 +221,6 @@ public final class IOUSBHostSession: USBDeviceTransport {
                 return .fail(Self.linuxErrno(Int32(truncatingIfNeeded: (error as NSError).code)))
             }
         }
-        return .fail(-22)   // EINVAL: OUT/control with no buffer
     }
 
     public func close() {
