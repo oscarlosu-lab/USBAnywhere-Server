@@ -252,14 +252,62 @@ final class ProtocolTests: XCTestCase {
     func testCancelRegistryTracksUnlinkSeqnum() {
         let registry = CancelRegistry()
         registry.register(42)
-        registry.cancel(42)
+        XCTAssertTrue(registry.cancel(42))
         XCTAssertTrue(registry.complete(42))
 
         registry.register(43)
         XCTAssertFalse(registry.complete(43))
 
-        registry.cancel(99)
+        XCTAssertFalse(registry.cancel(99))
         registry.register(99)
         XCTAssertFalse(registry.complete(99))
+    }
+
+    private final class OutLengthTransport: USBDeviceTransport {
+        func controlTransfer(bmRequestType: UInt8, bRequest: UInt8, wValue: UInt16, wIndex: UInt16, data: Data?, maxLength: Int) -> USBTransferResult {
+            return .ok(Data(), actualLength: UInt32(data?.count ?? 0))
+        }
+        func bulkOrInterruptTransfer(endpoint: UInt8, direction: UInt32, data: Data?, maxLength: Int) -> USBTransferResult {
+            return .ok(Data(), actualLength: UInt32(data?.count ?? 0))
+        }
+        func close() {}
+    }
+
+    func testTransportOutActualLengthIsReported() {
+        let handler = URBHandler(device: sampleDevice(), transport: OutLengthTransport())
+
+        // Control OUT (5 bytes)
+        let ctrlSetup = Data([0x21, 0x09, 0x00, 0x02, 0x00, 0x00, 0x05, 0x00])
+        let ctrlCmd = USBIPPackets.CmdSubmit(
+            seqnum: 10, devid: 1, direction: USBIPConstants.dirOut, ep: 0,
+            transferFlags: 0, transferBufferLength: 5, startFrame: 0,
+            numberOfPackets: 0, interval: 0, setup: ctrlSetup, transferBuffer: Data([1, 2, 3, 4, 5])
+        )
+        let ctrlReply = handler.handleSubmit(cmd: ctrlCmd)
+        XCTAssertEqual(Int32(bitPattern: retField(ctrlReply, 20)), 0)
+        XCTAssertEqual(retField(ctrlReply, 24), 5)
+        XCTAssertEqual(ctrlReply.count, 48)
+
+        // Bulk OUT (8 bytes)
+        let bulkCmd = USBIPPackets.CmdSubmit(
+            seqnum: 11, devid: 1, direction: USBIPConstants.dirOut, ep: 2,
+            transferFlags: 0, transferBufferLength: 8, startFrame: 0,
+            numberOfPackets: 0, interval: 0, setup: Data(), transferBuffer: Data(repeating: 0xAB, count: 8)
+        )
+        let bulkReply = handler.handleSubmit(cmd: bulkCmd)
+        XCTAssertEqual(Int32(bitPattern: retField(bulkReply, 20)), 0)
+        XCTAssertEqual(retField(bulkReply, 24), 8)
+        XCTAssertEqual(bulkReply.count, 48)
+
+        // Bulk OUT ZLP (0 bytes)
+        let zlpCmd = USBIPPackets.CmdSubmit(
+            seqnum: 12, devid: 1, direction: USBIPConstants.dirOut, ep: 2,
+            transferFlags: 0, transferBufferLength: 0, startFrame: 0,
+            numberOfPackets: 0, interval: 0, setup: Data(), transferBuffer: Data()
+        )
+        let zlpReply = handler.handleSubmit(cmd: zlpCmd)
+        XCTAssertEqual(Int32(bitPattern: retField(zlpReply, 20)), 0)
+        XCTAssertEqual(retField(zlpReply, 24), 0)
+        XCTAssertEqual(zlpReply.count, 48)
     }
 }

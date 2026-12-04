@@ -31,9 +31,13 @@ public final class URBHandler {
                 let wLen = Int(UInt16(cmd.setup[6]) | (UInt16(cmd.setup[7]) << 8))
                 let result = tx.controlTransfer(bmRequestType: bmReq, bRequest: bReq, wValue: wVal, wIndex: wIdx, data: cmd.transferBuffer, maxLength: wLen)
                 if let realData = result.data {
+                    let isIn = (bmReq & 0x80) != 0
+                    let outLen = result.actualLength ?? UInt32(cmd.transferBuffer?.count ?? Int(cmd.transferBufferLength))
                     return USBIPPackets.encodeRetSubmit(
                         seqnum: cmd.seqnum, devid: cmd.devid, direction: direction,
-                        ep: 0, status: 0, actualLength: UInt32(realData.count), transferData: realData
+                        ep: 0, status: 0,
+                        actualLength: isIn ? UInt32(realData.count) : outLen,
+                        transferData: isIn ? realData : Data()
                     )
                 }
                 // A live device is attached: never fabricate a successful empty reply for a
@@ -50,9 +54,13 @@ public final class URBHandler {
         if let tx = transport {
             let result = tx.bulkOrInterruptTransfer(endpoint: UInt8(ep & 0xFF), direction: direction, data: cmd.transferBuffer, maxLength: Int(bufferLength))
             if let realPayload = result.data {
+                let isIn = direction == USBIPConstants.dirIn
+                let outLen = result.actualLength ?? UInt32(cmd.transferBuffer?.count ?? Int(cmd.transferBufferLength))
                 return USBIPPackets.encodeRetSubmit(
                     seqnum: cmd.seqnum, devid: cmd.devid, direction: direction,
-                    ep: ep, status: 0, actualLength: UInt32(realPayload.count), transferData: realPayload
+                    ep: ep, status: 0,
+                    actualLength: isIn ? UInt32(realPayload.count) : outLen,
+                    transferData: isIn ? realPayload : Data()
                 )
             }
             // Same policy as EP0: a live device's failure is reported, not masked by a

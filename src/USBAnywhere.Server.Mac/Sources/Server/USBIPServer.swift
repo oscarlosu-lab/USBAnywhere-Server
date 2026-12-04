@@ -255,10 +255,20 @@ public final class USBIPServer {
         let writeLock = NSLock()
         let cancelRegistry = CancelRegistry()
 
-        func writePacket(_ data: Data) -> Bool {
+        func sendUnlinkReply(seqnum: UInt32, devid: UInt32, direction: UInt32, ep: UInt32, unlinkSeqnum: UInt32) -> Bool {
             writeLock.lock()
             defer { writeLock.unlock() }
-            return writeExact(fd: fd, data: data)
+            let wasInFlight = cancelRegistry.cancel(unlinkSeqnum)
+            let retBuf = ByteBuffer()
+            retBuf.writeUInt32(USBIPConstants.retUnlink)
+            retBuf.writeUInt32(seqnum)
+            retBuf.writeUInt32(devid)
+            retBuf.writeUInt32(direction)
+            retBuf.writeUInt32(ep)
+            // USB/IP spec: -ECONNRESET (-104) when the URB was cancelled while in flight, 0 if already completed.
+            retBuf.writeInt32(wasInFlight ? -104 : 0)
+            retBuf.writeData(Data(repeating: 0, count: 24))
+            return writeExact(fd: fd, data: retBuf.rawData)
         }
 
         /// Writes a reply unless CMD_UNLINK for `seqnum` already arrived. The cancel check and
@@ -304,7 +314,9 @@ public final class USBIPServer {
                 cancelRegistry.register(fullCmd.seqnum)
                 let submit: () -> Void = {
                     let retPacket = handler.handleSubmit(cmd: fullCmd)
-                    _ = reply(retPacket, seqnum: fullCmd.seqnum)
+                    if !reply(retPacket, seqnum: fullCmd.seqnum) {
+                        shutdown(fd, SHUT_RDWR)
+                    }
                 }
                 // Back-pressure: with 8 transfers already outstanding the reader runs this
                 // one inline instead of starving itself of the CMD_UNLINK packets behind it.
@@ -325,19 +337,7 @@ public final class USBIPServer {
                       let direction = buf.readUInt32(),
                       let ep = buf.readUInt32(),
                       let unlinkSeqnum = buf.readUInt32() else { break }
-                cancelRegistry.cancel(unlinkSeqnum)
-                
-                // Send RET_UNLINK (48 bytes)
-                let retBuf = ByteBuffer()
-                retBuf.writeUInt32(USBIPConstants.retUnlink)
-                retBuf.writeUInt32(seqnum)
-                retBuf.writeUInt32(devid)
-                retBuf.writeUInt32(direction)
-                retBuf.writeUInt32(ep)
-                retBuf.writeInt32(-104) // -ECONNRESET (standard Linux/USBIP unlink status)
-                retBuf.writeData(Data(repeating: 0, count: 24)) // padding to 48 bytes
-                
-                if !writePacket(retBuf.rawData) { break }
+                if !sendUnlinkReply(seqnum: seqnum, devid: devid, direction: direction, ep: ep, unlinkSeqnum: unlinkSeqnum) { break }
             } else {
                 emitLog("⚠️ Unknown URB command: \(cmdType)")
                 break
@@ -392,6 +392,7 @@ public final class USBIPServer {
                 return recv(fd, base.advanced(by: totalRead), count - totalRead, 0)
             }
             if bytesRead < 0 && (errno == EAGAIN || errno == EWOULDBLOCK) {
+                if !isRunning { return nil }
                 continue
             }
             if bytesRead <= 0 {
@@ -435,12 +436,15 @@ internal final class CancelRegistry {
     }
 
     /// Called when CMD_UNLINK arrives; only a transfer that is still in flight is marked.
-    func cancel(_ seqnum: UInt32) {
+    @discardableResult
+    func cancel(_ seqnum: UInt32) -> Bool {
         lock.lock()
+        defer { lock.unlock() }
         if inFlight.contains(seqnum) {
             cancelled.insert(seqnum)
+            return true
         }
-        lock.unlock()
+        return false
     }
 
     /// Called once the transfer finished: returns true when its reply must be dropped.
