@@ -46,7 +46,32 @@ public protocol USBDeviceTransport {
         maxLength: Int
     ) -> USBTransferResult
 
+    func bulkOrInterruptTransfer(
+        endpoint: UInt8,
+        direction: UInt32,
+        data: Data?,
+        maxLength: Int,
+        shouldAbort: (() -> Bool)?
+    ) -> USBTransferResult
+
+    func abortEndpoint(endpoint: UInt8, direction: UInt32)
+    func abortAll()
     func close()
+}
+
+public extension USBDeviceTransport {
+    func bulkOrInterruptTransfer(
+        endpoint: UInt8,
+        direction: UInt32,
+        data: Data?,
+        maxLength: Int,
+        shouldAbort: (() -> Bool)?
+    ) -> USBTransferResult {
+        bulkOrInterruptTransfer(endpoint: endpoint, direction: direction, data: data, maxLength: maxLength)
+    }
+
+    func abortEndpoint(endpoint: UInt8, direction: UInt32) {}
+    func abortAll() {}
 }
 
 #if canImport(IOUSBHost)
@@ -54,8 +79,22 @@ import IOKit
 import IOUSBHost
 
 public final class IOUSBHostSession: USBDeviceTransport {
+    private static let initErrorLock = NSLock()
+    private static var _lastInitError: String?
+
     /// Cause of the last failed init, so the server can log a real IOKit error code.
-    public static private(set) var lastInitError: String?
+    public static var lastInitError: String? {
+        get {
+            initErrorLock.lock()
+            defer { initErrorLock.unlock() }
+            return _lastInitError
+        }
+        set {
+            initErrorLock.lock()
+            defer { initErrorLock.unlock() }
+            _lastInitError = newValue
+        }
+    }
 
     private let device: IOUSBHostDevice?
     private let label: String
@@ -63,6 +102,7 @@ public final class IOUSBHostSession: USBDeviceTransport {
     private var interfaces: [IOUSBHostInterface] = []
     private var pipes: [UInt8: IOUSBHostPipe] = [:]
     private var missingPipeLogged: Set<UInt8> = []
+    private var isClosed = false
     private let lock = NSLock()
     /// EP0 is one shared pipe: concurrent control transfers would interleave their
     /// setup/data/status stages, so they are serialized here.
@@ -117,6 +157,16 @@ public final class IOUSBHostSession: USBDeviceTransport {
         maxLength: Int
     ) -> USBTransferResult {
         guard let dev = device else { return .fail(-19) }   // ENODEV
+        // Standard CLEAR_FEATURE(ENDPOINT_HALT) must also clear the host pipe's halt/toggle state.
+        if bmRequestType == 0x02 && bRequest == 0x01 && wValue == 0x0000,
+           let pipe = resolvePipe(endpointAddress: UInt8(wIndex & 0xFF)) {
+            do {
+                try pipe.clearStall()
+                return .ok(Data(), actualLength: 0)
+            } catch {
+                return .fail(Self.linuxErrno(Int32(truncatingIfNeeded: (error as NSError).code)))
+            }
+        }
         controlLock.lock()
         defer { controlLock.unlock() }
         let request = IOUSBDeviceRequest(
@@ -130,7 +180,7 @@ public final class IOUSBHostSession: USBDeviceTransport {
         if (bmRequestType & 0x80) != 0 {
             guard let buffer = NSMutableData(length: max(1, maxLength)) else { return .fail(-12) }   // ENOMEM
             do {
-                try dev.__send(request, data: buffer, bytesTransferred: &bytesTransferred, completionTimeout: 1.5)
+                try dev.__send(request, data: buffer, bytesTransferred: &bytesTransferred, completionTimeout: 5.0)
                 return .ok(Data(bytes: buffer.bytes, count: max(0, min(bytesTransferred, buffer.length))))
             } catch {
                 return .fail(Self.linuxErrno(Int32(truncatingIfNeeded: (error as NSError).code)))
@@ -138,7 +188,7 @@ public final class IOUSBHostSession: USBDeviceTransport {
         } else {
             let outBuf = data.map { NSMutableData(data: $0) }
             do {
-                try dev.__send(request, data: outBuf, bytesTransferred: &bytesTransferred, completionTimeout: 1.5)
+                try dev.__send(request, data: outBuf, bytesTransferred: &bytesTransferred, completionTimeout: 5.0)
                 return .ok(Data(), actualLength: UInt32(max(0, bytesTransferred)))
             } catch {
                 return .fail(Self.linuxErrno(Int32(truncatingIfNeeded: (error as NSError).code)))
@@ -146,9 +196,19 @@ public final class IOUSBHostSession: USBDeviceTransport {
         }
     }
 
+    private func isAborted(_ shouldAbort: (() -> Bool)?) -> Bool {
+        lock.lock()
+        let closed = isClosed
+        lock.unlock()
+        return closed || (shouldAbort?() == true)
+    }
+
     private func resolvePipe(endpointAddress: UInt8) -> IOUSBHostPipe? {
         lock.lock()
         defer { lock.unlock() }
+        if isClosed {
+            return nil
+        }
         if let cached = pipes[endpointAddress] {
             return cached
         }
@@ -173,6 +233,16 @@ public final class IOUSBHostSession: USBDeviceTransport {
         data: Data?,
         maxLength: Int
     ) -> USBTransferResult {
+        bulkOrInterruptTransfer(endpoint: endpoint, direction: direction, data: data, maxLength: maxLength, shouldAbort: nil)
+    }
+
+    public func bulkOrInterruptTransfer(
+        endpoint: UInt8,
+        direction: UInt32,
+        data: Data?,
+        maxLength: Int,
+        shouldAbort: (() -> Bool)?
+    ) -> USBTransferResult {
         let epAddr: UInt8 = direction == 1 ? (endpoint | 0x80) : (endpoint & 0x7F)
         guard let pipe = resolvePipe(endpointAddress: epAddr) else {
             return .fail(-19)   // ENODEV: no such pipe
@@ -183,47 +253,84 @@ public final class IOUSBHostSession: USBDeviceTransport {
             var ioStatus: IOReturn = kIOReturnError
             var transferred: Int = 0
             do {
-                try pipe.enqueueIORequest(with: buf, completionTimeout: 1.5) { status, bytes in
+                // completionTimeout: 0 keeps idle interrupt/bulk IN URBs pending until data arrives or abort() is called.
+                try pipe.enqueueIORequest(with: buf, completionTimeout: 0) { status, bytes in
                     ioStatus = status
                     transferred = bytes
                     sem.signal()
                 }
-                if sem.wait(timeout: .now() + 2.0) == .success {
-                    if ioStatus == kIOReturnSuccess {
-                        return .ok(Data(bytes: buf.bytes, count: max(0, min(transferred, buf.length))))
+                while sem.wait(timeout: .now() + 0.25) == .timedOut {
+                    if isAborted(shouldAbort) {
+                        try? pipe.abort()
+                        _ = sem.wait(timeout: .now() + 1.0)
+                        return .fail(-104)   // ECONNRESET
                     }
-                    return .fail(Self.linuxErrno(ioStatus))
                 }
-                return .fail(-110)   // ETIMEDOUT: completion never arrived
+                if ioStatus == kIOReturnSuccess {
+                    return .ok(Data(bytes: buf.bytes, count: max(0, min(transferred, buf.length))))
+                }
+                return .fail(Self.linuxErrno(ioStatus))
             } catch {
                 return .fail(Self.linuxErrno(Int32(truncatingIfNeeded: (error as NSError).code)))
             }
         } else {
             let outData = data ?? Data()
-            let buf = NSMutableData(data: outData)
+            // Apple IOUSBHostPipe uses nil NSMutableData for Zero-Length Packets (ZLP).
+            let buf: NSMutableData? = outData.isEmpty ? nil : NSMutableData(data: outData)
             let sem = DispatchSemaphore(value: 0)
             var ioStatus: IOReturn = kIOReturnError
             var transferred: Int = 0
             do {
-                try pipe.enqueueIORequest(with: buf, completionTimeout: 1.5) { status, bytes in
+                try pipe.enqueueIORequest(with: buf, completionTimeout: 0) { status, bytes in
                     ioStatus = status
                     transferred = bytes
                     sem.signal()
                 }
-                if sem.wait(timeout: .now() + 2.0) == .success {
-                    if ioStatus == kIOReturnSuccess {
-                        return .ok(Data(), actualLength: UInt32(max(0, transferred)))
+                let deadline = DispatchTime.now() + 5.0
+                while sem.wait(timeout: .now() + 0.25) == .timedOut {
+                    if isAborted(shouldAbort) {
+                        try? pipe.abort()
+                        _ = sem.wait(timeout: .now() + 1.0)
+                        return .fail(-104)   // ECONNRESET
                     }
-                    return .fail(Self.linuxErrno(ioStatus))
+                    if DispatchTime.now() >= deadline {
+                        try? pipe.abort()
+                        _ = sem.wait(timeout: .now() + 1.0)
+                        return .fail(-110)   // ETIMEDOUT
+                    }
                 }
-                return .fail(-110)
+                if ioStatus == kIOReturnSuccess {
+                    return .ok(Data(), actualLength: UInt32(max(0, transferred)))
+                }
+                return .fail(Self.linuxErrno(ioStatus))
             } catch {
                 return .fail(Self.linuxErrno(Int32(truncatingIfNeeded: (error as NSError).code)))
             }
         }
     }
 
+    public func abortEndpoint(endpoint: UInt8, direction: UInt32) {
+        let epAddr: UInt8 = direction == 1 ? (endpoint | 0x80) : (endpoint & 0x7F)
+        lock.lock()
+        let pipe = pipes[epAddr]
+        lock.unlock()
+        if let pipe = pipe {
+            try? pipe.abort()
+        }
+    }
+
+    public func abortAll() {
+        lock.lock()
+        isClosed = true
+        let activePipes = Array(pipes.values)
+        lock.unlock()
+        for pipe in activePipes {
+            try? pipe.abort()
+        }
+    }
+
     public func close() {
+        abortAll()
         lock.lock()
         // IOUSBHostPipe is a Swift-managed IOUSBHostObject: dropping the reference releases
         // it and its dealloc calls destroy() (IOUSBHostObject.h: "is free'd destroy will be

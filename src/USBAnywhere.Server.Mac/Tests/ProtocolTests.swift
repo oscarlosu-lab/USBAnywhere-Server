@@ -251,16 +251,72 @@ final class ProtocolTests: XCTestCase {
 
     func testCancelRegistryTracksUnlinkSeqnum() {
         let registry = CancelRegistry()
-        registry.register(42)
-        XCTAssertTrue(registry.cancel(42))
+        registry.register(42, ep: 1, direction: USBIPConstants.dirIn)
+        XCTAssertEqual(registry.inFlightCount, 1)
+        let target = registry.cancel(42)
+        XCTAssertEqual(target?.ep, 1)
+        XCTAssertEqual(target?.direction, USBIPConstants.dirIn)
+        XCTAssertTrue(registry.isCancelled(42))
         XCTAssertTrue(registry.complete(42))
+        XCTAssertEqual(registry.inFlightCount, 0)
 
-        registry.register(43)
+        registry.register(43, ep: 2, direction: USBIPConstants.dirOut)
+        XCTAssertFalse(registry.isCancelled(43))
         XCTAssertFalse(registry.complete(43))
 
-        XCTAssertFalse(registry.cancel(99))
+        registry.register(44, ep: 2, direction: USBIPConstants.dirOut)
+        XCTAssertNotNil(registry.cancel(44))
+        XCTAssertTrue(registry.consumeIfCancelled(44))
+        XCTAssertEqual(registry.inFlightCount, 0)
+        XCTAssertFalse(registry.consumeIfCancelled(44))
+
+        XCTAssertNil(registry.cancel(99))
         registry.register(99)
         XCTAssertFalse(registry.complete(99))
+    }
+
+    func testControlInClampsToTransferBufferLength() {
+        let handler = URBHandler(device: sampleDevice(), transport: MockTransport())
+        let setup = Data([0x80, 0x06, 0x00, 0x01, 0x00, 0x00, 0x40, 0x00])
+        let cmd = USBIPPackets.CmdSubmit(
+            seqnum: 13, devid: 1, direction: USBIPConstants.dirIn, ep: 0,
+            transferFlags: 0, transferBufferLength: 1, startFrame: 0,
+            numberOfPackets: 0, interval: 0, setup: setup, transferBuffer: Data()
+        )
+        let reply = handler.handleSubmit(cmd: cmd)
+        XCTAssertEqual(Int32(bitPattern: retField(reply, 20)), 0)
+        XCTAssertEqual(retField(reply, 24), 1)
+        XCTAssertEqual(reply.count, 49)
+        XCTAssertEqual(reply.suffix(1), Data([0xAA]))
+    }
+
+    func testEndpointQueuePoolPreservesFifoPerEndpoint() {
+        XCTAssertEqual(
+            EndpointQueuePool.pipeKey(ep: 0, direction: USBIPConstants.dirIn),
+            EndpointQueuePool.pipeKey(ep: 0, direction: USBIPConstants.dirOut)
+        )
+        XCTAssertNotEqual(
+            EndpointQueuePool.pipeKey(ep: 1, direction: USBIPConstants.dirIn),
+            EndpointQueuePool.pipeKey(ep: 1, direction: USBIPConstants.dirOut)
+        )
+
+        let pool = EndpointQueuePool(labelPrefix: "com.usbanywhere.test")
+        let queue = pool.queue(ep: 2, direction: USBIPConstants.dirOut)
+        let group = DispatchGroup()
+        let orderLock = NSLock()
+        var executed: [Int] = []
+
+        for idx in 0..<20 {
+            group.enter()
+            queue.async {
+                orderLock.lock()
+                executed.append(idx)
+                orderLock.unlock()
+                group.leave()
+            }
+        }
+        XCTAssertEqual(group.wait(timeout: .now() + 5), .success)
+        XCTAssertEqual(executed, Array(0..<20))
     }
 
     private final class OutLengthTransport: USBDeviceTransport {

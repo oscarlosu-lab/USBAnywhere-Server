@@ -16,7 +16,7 @@ public final class URBHandler {
     }
 
     /// Processes an incoming USBIP_CMD_SUBMIT packet and returns the corresponding USBIP_RET_SUBMIT response
-    public func handleSubmit(cmd: USBIPPackets.CmdSubmit) -> Data {
+    public func handleSubmit(cmd: USBIPPackets.CmdSubmit, shouldAbort: (() -> Bool)? = nil) -> Data {
         let ep = cmd.ep
         let direction = cmd.direction
         let bufferLength = cmd.transferBufferLength
@@ -29,15 +29,17 @@ public final class URBHandler {
                 let wVal = UInt16(cmd.setup[2]) | (UInt16(cmd.setup[3]) << 8)
                 let wIdx = UInt16(cmd.setup[4]) | (UInt16(cmd.setup[5]) << 8)
                 let wLen = Int(UInt16(cmd.setup[6]) | (UInt16(cmd.setup[7]) << 8))
-                let result = tx.controlTransfer(bmRequestType: bmReq, bRequest: bReq, wValue: wVal, wIndex: wIdx, data: cmd.transferBuffer, maxLength: wLen)
+                let isIn = (bmReq & 0x80) != 0
+                let effectiveMaxLen = isIn ? min(wLen, Int(bufferLength)) : wLen
+                let result = tx.controlTransfer(bmRequestType: bmReq, bRequest: bReq, wValue: wVal, wIndex: wIdx, data: cmd.transferBuffer, maxLength: effectiveMaxLen)
                 if let realData = result.data {
-                    let isIn = (bmReq & 0x80) != 0
+                    let clampedData = isIn && realData.count > Int(bufferLength) ? Data(realData.prefix(Int(bufferLength))) : realData
                     let outLen = result.actualLength ?? UInt32(cmd.transferBuffer?.count ?? Int(cmd.transferBufferLength))
                     return USBIPPackets.encodeRetSubmit(
                         seqnum: cmd.seqnum, devid: cmd.devid, direction: direction,
                         ep: 0, status: 0,
-                        actualLength: isIn ? UInt32(realData.count) : outLen,
-                        transferData: isIn ? realData : Data()
+                        actualLength: isIn ? UInt32(clampedData.count) : outLen,
+                        transferData: isIn ? clampedData : Data()
                     )
                 }
                 // A live device is attached: never fabricate a successful empty reply for a
@@ -52,15 +54,16 @@ public final class URBHandler {
         }
 
         if let tx = transport {
-            let result = tx.bulkOrInterruptTransfer(endpoint: UInt8(ep & 0xFF), direction: direction, data: cmd.transferBuffer, maxLength: Int(bufferLength))
+            let result = tx.bulkOrInterruptTransfer(endpoint: UInt8(ep & 0xFF), direction: direction, data: cmd.transferBuffer, maxLength: Int(bufferLength), shouldAbort: shouldAbort)
             if let realPayload = result.data {
                 let isIn = direction == USBIPConstants.dirIn
+                let clampedPayload = isIn && realPayload.count > Int(bufferLength) ? Data(realPayload.prefix(Int(bufferLength))) : realPayload
                 let outLen = result.actualLength ?? UInt32(cmd.transferBuffer?.count ?? Int(cmd.transferBufferLength))
                 return USBIPPackets.encodeRetSubmit(
                     seqnum: cmd.seqnum, devid: cmd.devid, direction: direction,
                     ep: ep, status: 0,
-                    actualLength: isIn ? UInt32(realPayload.count) : outLen,
-                    transferData: isIn ? realPayload : Data()
+                    actualLength: isIn ? UInt32(clampedPayload.count) : outLen,
+                    transferData: isIn ? clampedPayload : Data()
                 )
             }
             // Same policy as EP0: a live device's failure is reported, not masked by a
