@@ -15,6 +15,10 @@ public final class URBHandler {
         self.transport = transport
     }
 
+    public static func isValidStandardWValue(_ wValue: UInt16) -> Bool {
+        (wValue >> 8) == 0
+    }
+
     /// Processes an incoming USBIP_CMD_SUBMIT packet and returns the corresponding USBIP_RET_SUBMIT response
     public func handleSubmit(cmd: USBIPPackets.CmdSubmit, shouldAbort: (() -> Bool)? = nil) -> Data {
         let ep = cmd.ep
@@ -29,12 +33,18 @@ public final class URBHandler {
                 let wVal = UInt16(cmd.setup[2]) | (UInt16(cmd.setup[3]) << 8)
                 let wIdx = UInt16(cmd.setup[4]) | (UInt16(cmd.setup[5]) << 8)
                 let wLen = Int(UInt16(cmd.setup[6]) | (UInt16(cmd.setup[7]) << 8))
+                if ((bmReq == 0x00 && bReq == 0x09) || (bmReq == 0x01 && bReq == 0x0B)) && !Self.isValidStandardWValue(wVal) {
+                    return USBIPPackets.encodeRetSubmit(
+                        seqnum: cmd.seqnum, devid: cmd.devid, direction: direction,
+                        ep: 0, status: -32, actualLength: 0
+                    )
+                }
                 let isIn = (bmReq & 0x80) != 0
                 let effectiveMaxLen = isIn ? min(wLen, Int(bufferLength)) : wLen
                 let result = tx.controlTransfer(bmRequestType: bmReq, bRequest: bReq, wValue: wVal, wIndex: wIdx, data: cmd.transferBuffer, maxLength: effectiveMaxLen)
                 if let realData = result.data {
                     let clampedData = isIn && realData.count > Int(bufferLength) ? Data(realData.prefix(Int(bufferLength))) : realData
-                    let outLen = result.actualLength ?? UInt32(cmd.transferBuffer.isEmpty ? Int(cmd.transferBufferLength) : cmd.transferBuffer.count)
+                    let outLen: UInt32 = wLen == 0 ? 0 : (result.actualLength ?? UInt32(cmd.transferBuffer.count))
                     return USBIPPackets.encodeRetSubmit(
                         seqnum: cmd.seqnum, devid: cmd.devid, direction: direction,
                         ep: 0, status: 0,

@@ -4,7 +4,10 @@
  * https://github.com/oscarlosu-lab/USBAnywhere-Server
  */
 
+using System.IO;
 using System.Net;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text.RegularExpressions;
 
 namespace USBAnywhere.Server.Services;
@@ -54,5 +57,45 @@ public static class SecurityHelper
             return false;
 
         return true;
+    }
+
+    /// <summary>
+    /// Restricts file access on Windows to the current user, LocalSystem, and Builtin Administrators.
+    /// </summary>
+    public static void ApplyOwnerOnlyAcl(string? filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath) || !OperatingSystem.IsWindows() || !File.Exists(filePath))
+            return;
+
+        try
+        {
+            var info = new FileInfo(filePath);
+            var security = info.GetAccessControl();
+            security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+
+            foreach (FileSystemAccessRule existing in security.GetAccessRules(true, true, typeof(SecurityIdentifier)))
+            {
+                security.RemoveAccessRuleSpecific(existing);
+            }
+
+            using var identity = WindowsIdentity.GetCurrent();
+            if (identity.User != null)
+            {
+                security.AddAccessRule(new FileSystemAccessRule(
+                    identity.User, FileSystemRights.FullControl, AccessControlType.Allow));
+            }
+            security.AddAccessRule(new FileSystemAccessRule(
+                new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null),
+                FileSystemRights.FullControl, AccessControlType.Allow));
+            security.AddAccessRule(new FileSystemAccessRule(
+                new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null),
+                FileSystemRights.FullControl, AccessControlType.Allow));
+
+            info.SetAccessControl(security);
+        }
+        catch
+        {
+            // Best-effort hardening on restricted/non-NTFS filesystems.
+        }
     }
 }

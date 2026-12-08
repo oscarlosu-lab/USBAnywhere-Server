@@ -335,6 +335,7 @@ public final class USBIPServer {
             if cmdType == USBIPConstants.cmdSubmit {
                 guard let cmd = USBIPPackets.CmdSubmit.decode(from: buf) else { break }
                 guard cmd.transferBufferLength <= 1_048_576 else { break }
+                guard Self.isValidIsoPacketCount(cmd.numberOfPackets) else { break }
                 
                 // If OUT transfer, read payload buffer
                 var fullCmd = cmd
@@ -347,6 +348,11 @@ public final class USBIPServer {
                         startFrame: cmd.startFrame, numberOfPackets: cmd.numberOfPackets,
                         interval: cmd.interval, setup: cmd.setup, transferBuffer: outData
                     )
+                }
+
+                // Consume trailing ISO packet descriptors so the stream stays synchronized.
+                if cmd.numberOfPackets > 0 && cmd.numberOfPackets <= 1024 {
+                    guard readExact(fd: fd, count: Int(cmd.numberOfPackets) * 16) != nil else { break }
                 }
 
                 if cancelRegistry.inFlightCount >= maxPendingURBs {
@@ -363,7 +369,17 @@ public final class USBIPServer {
                 
                 // Registered here (reader thread, before dispatch) so a CMD_UNLINK that
                 // arrives while the transfer is queued is still matched.
-                cancelRegistry.register(fullCmd.seqnum, ep: UInt8(fullCmd.ep & 0xFF), direction: fullCmd.direction)
+                guard cancelRegistry.register(fullCmd.seqnum, ep: UInt8(fullCmd.ep & 0xFF), direction: fullCmd.direction) else {
+                    let dupReply = USBIPPackets.encodeRetSubmit(
+                        seqnum: fullCmd.seqnum, devid: fullCmd.devid, direction: fullCmd.direction,
+                        ep: fullCmd.ep, status: -32, actualLength: 0
+                    )
+                    writeLock.lock()
+                    let ok = writeExact(fd: fd, data: dupReply)
+                    writeLock.unlock()
+                    if !ok { break }
+                    continue
+                }
                 let pipeQueue = endpointQueues.queue(ep: fullCmd.ep, direction: fullCmd.direction)
                 group.enter()
                 pipeQueue.async {
@@ -433,6 +449,10 @@ public final class USBIPServer {
         #else
         return nil
         #endif
+    }
+
+    static func isValidIsoPacketCount(_ count: UInt32) -> Bool {
+        count == 0 || count == UInt32.max || count <= 1024
     }
 
     private func readExact(fd: Int32, count: Int, retryOnTimeout: Bool = true) -> Data? {
@@ -516,11 +536,16 @@ internal final class CancelRegistry {
         return inFlight.count
     }
 
-    /// Called before a CMD_SUBMIT is dispatched.
-    func register(_ seqnum: UInt32, ep: UInt8 = 0, direction: UInt32 = 0) {
+    /// Called before a CMD_SUBMIT is dispatched. Returns false if `seqnum` is already in flight.
+    @discardableResult
+    func register(_ seqnum: UInt32, ep: UInt8 = 0, direction: UInt32 = 0) -> Bool {
         lock.lock()
+        defer { lock.unlock() }
+        if inFlight[seqnum] != nil {
+            return false
+        }
         inFlight[seqnum] = (ep, direction)
-        lock.unlock()
+        return true
     }
 
     /// Called when CMD_UNLINK arrives; only a transfer that is still in flight is marked.
