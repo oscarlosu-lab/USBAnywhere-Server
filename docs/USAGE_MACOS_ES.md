@@ -128,3 +128,8 @@ cd src/USBAnywhere.Server.Mac
 swift build -c release
 cp .build/release/usbanywhere-server-mac /usr/local/bin/
 ```
+
+## 🩺 Exportar Logs de Diagnóstico
+
+- **GUI**: Pulsa **`Export`** en el panel *Live Server Activity* para guardar un `.zip` de diagnóstico en el Escritorio y mostrarlo en Finder.
+- **CLI**: Ejecuta `usbanywhere-server-mac export-logs [salida.zip]` (o `usbanywhere-ctl export-logs`).

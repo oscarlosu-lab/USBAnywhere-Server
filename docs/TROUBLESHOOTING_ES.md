@@ -98,3 +98,9 @@ Unidades SSD externas asociadas en Linux al driver `uas` (USB Attached SCSI) fal
 - [Incidencias en GitHub (Issues)](https://github.com/oscarlosu-lab/USBAnywhere-Server/issues)
 - [Repositorio del Cliente USBAnywhere](https://github.com/oscarlosu-lab/USBAnywhere)
 - [Comunidad oficial en Reddit](https://reddit.com/r/UsbAnywhere)
+
+## 🩺 Exportar Logs de Diagnóstico en 1 Clic
+
+- **Servidor Windows**: Pulsa **`🩺 Exportar log`** en la barra de Registro de Actividad (o elige Sí en **`🔍 Diagnóstico`**) para guardar un `.zip` redactado (`summary.txt`, `ui_activity.log`, `usbipd_list.txt` y `.log` recientes) y mostrarlo en el Explorador.
+- **Servidor macOS**: Pulsa **`Export`** en *Live Server Activity* o ejecuta `usbanywhere-server-mac export-logs`.
+- **Linux (`usbanywhere-ctl`)**: Ejecuta `usbanywhere-ctl export-logs` (o pulsa `[e]` en el dashboard interactivo).

@@ -9,7 +9,7 @@ import Foundation
 import SwiftUI
 #endif
 
-let version = "3.5.4"
+let version = "3.5.5"
 
 func printBanner() {
     print("""
@@ -37,6 +37,7 @@ func printHelp() {
       control, dashboard         Open interactive Control Suite dashboard
       install-service            Install and start background launchd service (sudo)
       uninstall-service          Stop and remove background launchd service (sudo)
+      diagnostics, export-logs   Export detailed diagnostic archive to Desktop
       help, --help, -h           Show this help information
       version, --version, -v     Display version information
 
@@ -200,6 +201,26 @@ case "uninstall-service":
     if LaunchdService.uninstall() {
         exit(0)
     } else {
+        exit(1)
+    }
+
+case "diagnostics", "export-logs":
+    let outURL = args.count >= 2 ? URL(fileURLWithPath: args[1]) : nil
+    let devices = IOKitDeviceManager.shared.enumerateDevices()
+    do {
+        let exported = try DiagnosticsExporter.exportBundle(
+            to: outURL,
+            appName: "USBAnywhere",
+            version: version,
+            primaryIp: "127.0.0.1",
+            serverPort: USBIPConstants.defaultPort,
+            isServerActive: false,
+            devices: devices,
+            recentLogs: []
+        )
+        print("🩺 Diagnostics exported: \(exported.path)")
+    } catch {
+        print("❌ Failed to export diagnostics: \(error.localizedDescription)")
         exit(1)
     }
     
