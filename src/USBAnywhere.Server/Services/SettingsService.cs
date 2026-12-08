@@ -78,6 +78,7 @@ public static class SettingsService
                 var tempPath = path + ".tmp";
                 File.WriteAllText(tempPath, json);
                 File.Move(tempPath, path, overwrite: true);
+                SecurityHelper.ApplyOwnerOnlyAcl(path);
 
                 LogService.Info($"Settings saved atomically to: {path}");
                 return true;
@@ -107,6 +108,7 @@ public static class SettingsService
             var options = new JsonSerializerOptions { WriteIndented = true };
             var json = JsonSerializer.Serialize(Current, options);
             File.WriteAllText(filePath, json);
+            SecurityHelper.ApplyOwnerOnlyAcl(filePath);
             LogService.Info($"Settings exported to: {filePath}");
             return true;
         }

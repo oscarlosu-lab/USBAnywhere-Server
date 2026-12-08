@@ -366,4 +366,44 @@ final class ProtocolTests: XCTestCase {
         XCTAssertEqual(retField(zlpReply, 24), 0)
         XCTAssertEqual(zlpReply.count, 48)
     }
+
+    func testProtocolHardeningZeroWLenDuplicateSeqAndIsoCount() throws {
+        let registry = CancelRegistry()
+        XCTAssertTrue(registry.register(42, ep: 1, direction: USBIPConstants.dirIn))
+        XCTAssertFalse(registry.register(42, ep: 1, direction: USBIPConstants.dirIn))
+        _ = registry.complete(42)
+        XCTAssertTrue(registry.register(42, ep: 1, direction: USBIPConstants.dirIn))
+
+        XCTAssertTrue(URBHandler.isValidStandardWValue(0x0001))
+        XCTAssertFalse(URBHandler.isValidStandardWValue(0x0101))
+        XCTAssertTrue(USBIPServer.isValidIsoPacketCount(0))
+        XCTAssertTrue(USBIPServer.isValidIsoPacketCount(UInt32.max))
+        XCTAssertTrue(USBIPServer.isValidIsoPacketCount(1024))
+        XCTAssertFalse(USBIPServer.isValidIsoPacketCount(1025))
+
+        let tx = OutLengthTransport()
+        let handler = URBHandler(device: sampleDevice(), transport: tx)
+
+        // SET_CONFIGURATION with wLen == 0 and non-zero transferBufferLength must report actualLength == 0
+        let setCfgSetup = Data([0x00, 0x09, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00])
+        let setCfgCmd = USBIPPackets.CmdSubmit(
+            seqnum: 20, devid: 1, direction: USBIPConstants.dirOut, ep: 0,
+            transferFlags: 0, transferBufferLength: 64, startFrame: 0,
+            numberOfPackets: 0, interval: 0, setup: setCfgSetup, transferBuffer: Data()
+        )
+        let setCfgReply = handler.handleSubmit(cmd: setCfgCmd)
+        XCTAssertEqual(Int32(bitPattern: retField(setCfgReply, 20)), 0)
+        XCTAssertEqual(retField(setCfgReply, 24), 0)
+
+        // SET_CONFIGURATION with non-zero wValue high byte must fail with -32
+        let badCfgSetup = Data([0x00, 0x09, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00])
+        let badCfgCmd = USBIPPackets.CmdSubmit(
+            seqnum: 21, devid: 1, direction: USBIPConstants.dirOut, ep: 0,
+            transferFlags: 0, transferBufferLength: 0, startFrame: 0,
+            numberOfPackets: 0, interval: 0, setup: badCfgSetup, transferBuffer: Data()
+        )
+        let badCfgReply = handler.handleSubmit(cmd: badCfgCmd)
+        XCTAssertEqual(Int32(bitPattern: retField(badCfgReply, 20)), -32)
+        XCTAssertEqual(retField(badCfgReply, 24), 0)
+    }
 }

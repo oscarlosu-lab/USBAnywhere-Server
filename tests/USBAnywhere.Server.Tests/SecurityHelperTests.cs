@@ -1,3 +1,4 @@
+using System.IO;
 using System.Text.Json;
 using USBAnywhere.Server.Services;
 using Xunit;
@@ -63,5 +64,25 @@ public class SecurityHelperTests
         var (url, name) = UpdateService.SelectServerAsset(doc.RootElement, isPortable: false);
         Assert.Equal("USBAnywhere-Server_Setup_v3.3.2.exe", name);
         Assert.Equal("https://example.com/server.exe", url);
+    }
+
+    [Fact]
+    public void ApplyOwnerOnlyAcl_ProtectsFileAndRemovesInheritedRules()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        string tmp = Path.Combine(Path.GetTempPath(), $"usbanywhere_acl_{Guid.NewGuid():N}.json");
+        File.WriteAllText(tmp, "{}");
+        try
+        {
+            SecurityHelper.ApplyOwnerOnlyAcl(tmp);
+            var acl = new FileInfo(tmp).GetAccessControl();
+            Assert.True(acl.AreAccessRulesProtected);
+            var rules = acl.GetAccessRules(true, false, typeof(System.Security.Principal.SecurityIdentifier));
+            Assert.NotEmpty(rules);
+        }
+        finally
+        {
+            if (File.Exists(tmp)) File.Delete(tmp);
+        }
     }
 }
