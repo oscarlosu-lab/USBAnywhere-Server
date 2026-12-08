@@ -231,13 +231,21 @@
                 <Border Background="{DynamicResource BgTertiary}" BorderBrush="{DynamicResource BorderColor}" BorderThickness="0,0,0,1" CornerRadius="8,8,0,0" Padding="12,8">
                     <Grid>
                         <TextBlock x:Name="txtLogHeader" Text="📋 Activity Log" FontSize="13" FontWeight="SemiBold" 
-                                   Foreground="{DynamicResource TextPrimary}"/>
-                        <Button x:Name="btnClearLog" Content="Clear" HorizontalAlignment="Right" 
-                                Style="{StaticResource ModernButton}"
-                                Background="{DynamicResource BgPrimary}"
-                                Foreground="{DynamicResource TextPrimary}"
-                                Padding="8,2" FontSize="10"
-                                Click="BtnClearLog_Click"/>
+                                   Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                            <Button x:Name="btnExportLog" Content="🩺 Export Log"
+                                    Style="{StaticResource ModernButton}"
+                                    Background="{DynamicResource BgPrimary}"
+                                    Foreground="{DynamicResource TextPrimary}"
+                                    Padding="8,2" FontSize="10" Margin="0,0,6,0"
+                                    Click="BtnExportLog_Click"/>
+                            <Button x:Name="btnClearLog" Content="Clear"
+                                    Style="{StaticResource ModernButton}"
+                                    Background="{DynamicResource BgPrimary}"
+                                    Foreground="{DynamicResource TextPrimary}"
+                                    Padding="8,2" FontSize="10"
+                                    Click="BtnClearLog_Click"/>
+                        </StackPanel>
                     </Grid>
                 </Border>
                 

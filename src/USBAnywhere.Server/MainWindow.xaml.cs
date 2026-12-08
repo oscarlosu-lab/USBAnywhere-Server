@@ -647,7 +647,12 @@ public partial class MainWindow : Window
         _refreshTimer.Interval = TimeSpan.FromSeconds(interval);
     }
 
-    private void BtnDiagnostics_Click(object sender, RoutedEventArgs e)
+    private async void BtnExportLog_Click(object sender, RoutedEventArgs e)
+    {
+        await ExportDiagnosticsAsync();
+    }
+
+    private async void BtnDiagnostics_Click(object sender, RoutedEventArgs e)
     {
         string diagnostics = PathService.GetDiagnosticReport();
         diagnostics += "\n" + _localization.GetFormattedText("diag_server_ip", _currentLanguage, _primaryIp);
@@ -655,12 +660,96 @@ public partial class MainWindow : Window
         {
             diagnostics += "\n" + _localization.GetFormattedText("diag_current_log", _currentLanguage, LogService.CurrentLogFile);
         }
-        System.Windows.MessageBox.Show(
+        diagnostics += "\n\n" + _localization.GetText("diag_quick_export_footer", _currentLanguage);
+        var res = System.Windows.MessageBox.Show(
+            this,
             diagnostics,
             _localization.GetText("diag_title", _currentLanguage),
-            MessageBoxButton.OK,
+            MessageBoxButton.YesNo,
             MessageBoxImage.Information);
         AddLocalizedLog("log_diagnostics_shown");
+        if (res == MessageBoxResult.Yes)
+        {
+            await ExportDiagnosticsAsync();
+        }
+    }
+
+    private async Task ExportDiagnosticsAsync()
+    {
+        btnExportLog.IsEnabled = false;
+        try
+        {
+            string defaultPath = ServerDiagnosticsService.GetDefaultDiagnosticZipPath();
+            var dialog = new Microsoft.Win32.SaveFileDialog
+            {
+                Title = _localization.GetText("btn_export_log", _currentLanguage),
+                InitialDirectory = Path.GetDirectoryName(defaultPath),
+                FileName = Path.GetFileName(defaultPath),
+                DefaultExt = ".zip",
+                Filter = "ZIP Diagnostics (*.zip)|*.zip"
+            };
+
+            if (dialog.ShowDialog(this) != true || string.IsNullOrWhiteSpace(dialog.FileName))
+                return;
+
+            string[] recentLogs = txtLog.Text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+            var devicesSnapshot = _deviceCollection.ToList();
+            string appVersion = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "3.5.5";
+            string? usbipdList = await ServerDiagnosticsService.TryCaptureUsbipdListAsync();
+
+            string zipPath = await Task.Run(() => ServerDiagnosticsService.ExportDiagnosticBundle(
+                outputZipPath: dialog.FileName,
+                recentUiLogs: recentLogs,
+                primaryIp: _primaryIp,
+                devices: devicesSnapshot,
+                settings: SettingsService.Current,
+                logsDirectory: PathService.LogPath,
+                appVersion: appVersion,
+                pathDiagnosticsText: PathService.GetDiagnosticReport(),
+                usbipdRawList: usbipdList));
+
+            AddLocalizedLog("log_diagnostics_exported", zipPath);
+
+            try
+            {
+                Process.Start("explorer.exe", $"/select,\"{zipPath}\"");
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[ExportDiagnostics] {ex.Message}");
+            }
+
+            var openIssues = System.Windows.MessageBox.Show(
+                this,
+                _localization.GetFormattedText("diag_export_prompt", _currentLanguage, zipPath),
+                _localization.GetText("diag_export_title", _currentLanguage),
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Information);
+
+            if (openIssues == MessageBoxResult.Yes)
+            {
+                try
+                {
+                    Process.Start(new ProcessStartInfo
+                    {
+                        FileName = "https://github.com/oscarlosu-lab/USBAnywhere-Server/issues/new",
+                        UseShellExecute = true
+                    });
+                }
+                catch (Exception ex)
+                {
+                    Debug.WriteLine($"[ExportDiagnostics] {ex.Message}");
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            AddLocalizedLog("diag_export_failed", ex.Message);
+        }
+        finally
+        {
+            btnExportLog.IsEnabled = true;
+        }
     }
 
     private async void BtnBind_Click(object sender, RoutedEventArgs e)
@@ -880,6 +969,8 @@ public partial class MainWindow : Window
 
         txtDevicesHeader.Text = _localization.GetText("header_devices", _currentLanguage);
         txtLogHeader.Text = _localization.GetText("header_log", _currentLanguage);
+        btnExportLog.Content = _localization.GetText("btn_export_log", _currentLanguage);
+        btnExportLog.ToolTip = _localization.GetText("tooltip_export_log", _currentLanguage);
         btnClearLog.Content = _localization.GetText("btn_clear", _currentLanguage);
 
         colBusId.Header = _localization.GetText("col_busid", _currentLanguage);

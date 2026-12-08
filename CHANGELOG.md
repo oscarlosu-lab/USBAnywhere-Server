@@ -1,5 +1,16 @@
 # CHANGELOG - USBAnywhere Server
 
+## [3.5.5] - 2026-12-08
+
+### Added & Improved
+- **1-Click Detailed Diagnostic Log Export (`ServerDiagnosticsService`)**:
+  - Added a visible **`🩺 Export Log`** button in the Activity Log header (and quick-export prompt inside `🔍 Diagnostics`) to package `summary.txt`, `ui_activity.log`, `usbipd_list.txt`, and the 3 most recent `.log` files into a `.zip` bundle (opened automatically in File Explorer with an optional GitHub Issues prompt).
+  - Supports active/locked log files via `FileShare.ReadWrite` and strictly redacts `PIN`, `ControlToken`, and `WebhookUrl`.
+- **macOS Server Diagnostic Export (`DiagnosticsExporter`)**:
+  - Added an **`Export`** button in the SwiftUI Live Server Activity panel (reveals the `.zip` in Finder) plus `diagnostics` / `export-logs` CLI subcommands (`usbanywhere-server-mac export-logs`).
+- **Linux & macOS CLI (`usbanywhere-ctl v3.6.5`)**:
+  - Added `usbanywhere-ctl export-logs [-o path] [--json]` and interactive dashboard option `[e] Export Diagnostic ZIP` with bounded `lsusb`, `usbip`, `dmesg`, `journalctl`, and redacted `policy_redacted.json`.
+
 ## [3.5.4] - 2026-12-04
 
 ### Fixed & Hardened

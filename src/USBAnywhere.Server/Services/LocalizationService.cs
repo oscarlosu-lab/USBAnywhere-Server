@@ -200,6 +200,13 @@ public class LocalizationService
                 ["diag_title"] = "Diagnóstico de USBAnywhere Server",
                 ["diag_server_ip"] = "IP del Servidor: {0}:3240",
                 ["diag_current_log"] = "Log actual: {0}",
+                ["btn_export_log"] = "🩺 Exportar log",
+                ["tooltip_export_log"] = "Exportar paquete ZIP de diagnóstico detallado para soporte",
+                ["log_diagnostics_exported"] = "🩺 Diagnóstico exportado: {0}",
+                ["diag_export_title"] = "Diagnóstico exportado",
+                ["diag_export_prompt"] = "Paquete de diagnóstico guardado en:\n{0}\n\nSe ha abierto la carpeta con el archivo seleccionado para que puedas arrastrarlo a Discord o GitHub.\n\n¿Quieres abrir la página de Issues en GitHub para reportarlo ahora?",
+                ["diag_export_failed"] = "❌ Error al exportar diagnóstico: {0}",
+                ["diag_quick_export_footer"] = "¿Quieres exportar el paquete completo (.zip) con logs ahora?",
 
                 // App Startup
                 ["app_already_running"] = "USBAnywhere Server ya se encuentra en ejecución.",
@@ -395,6 +402,13 @@ public class LocalizationService
                 ["diag_title"] = "USBAnywhere Server Diagnostics",
                 ["diag_server_ip"] = "Server IP: {0}:3240",
                 ["diag_current_log"] = "Current Log: {0}",
+                ["btn_export_log"] = "🩺 Export Log",
+                ["tooltip_export_log"] = "Export detailed diagnostic ZIP bundle for support",
+                ["log_diagnostics_exported"] = "🩺 Diagnostics exported: {0}",
+                ["diag_export_title"] = "Diagnostics Exported",
+                ["diag_export_prompt"] = "Diagnostic bundle saved to:\n{0}\n\nThe folder has been opened with the ZIP selected so you can drag-and-drop it into Discord or GitHub.\n\nWould you like to open the GitHub Issues page now?",
+                ["diag_export_failed"] = "❌ Failed to export diagnostics: {0}",
+                ["diag_quick_export_footer"] = "Would you like to export the full diagnostic bundle (.zip) with logs now?",
 
                 // App Startup
                 ["app_already_running"] = "USBAnywhere Server is already running.",

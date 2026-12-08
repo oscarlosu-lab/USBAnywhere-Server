@@ -98,3 +98,9 @@ High-speed external SSDs bound to the Linux `uas` (USB Attached SCSI) kernel dri
 - [USBAnywhere Server Issues](https://github.com/oscarlosu-lab/USBAnywhere-Server/issues)
 - [USBAnywhere Client Repository](https://github.com/oscarlosu-lab/USBAnywhere)
 - [Reddit Community](https://reddit.com/r/UsbAnywhere)
+
+## 🩺 Exporting Diagnostic Logs (1-Click)
+
+- **Windows Server**: Click **`🩺 Export Log`** in the Activity Log bar (or choose Yes inside **`🔍 Diagnostics`**) to save a redacted `.zip` bundle (`summary.txt`, `ui_activity.log`, `usbipd_list.txt`, and recent `.log` files) and reveal it in Explorer.
+- **macOS Server**: Click **`Export`** in *Live Server Activity* or run `usbanywhere-server-mac export-logs`.
+- **Linux (`usbanywhere-ctl`)**: Run `usbanywhere-ctl export-logs` (or press `[e]` in the interactive dashboard).

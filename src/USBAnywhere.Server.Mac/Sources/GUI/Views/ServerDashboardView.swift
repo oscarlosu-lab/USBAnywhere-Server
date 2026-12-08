@@ -75,6 +75,13 @@ public struct ServerDashboardView: View {
                                 .font(.system(size: 12, weight: .bold))
                                 .foregroundColor(neonCyan)
                             Spacer()
+                            Button(action: { vm.exportDiagnostics() }) {
+                                Label("Export", systemImage: "square.and.arrow.up")
+                            }
+                            .buttonStyle(.plain)
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundColor(neonCyan)
+                            .help("Export detailed diagnostic bundle and reveal in Finder")
                             Button("Clear") {
                                 vm.logs.removeAll()
                             }
@@ -154,7 +161,7 @@ public struct ServerDashboardView: View {
                     Text("USBAnywhere Server")
                         .font(.system(size: 18, weight: .bold))
                         .foregroundColor(.white)
-                    Text("macOS v3.5.4")
+                    Text("macOS v3.5.5")
                         .font(.system(size: 10, weight: .bold))
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)

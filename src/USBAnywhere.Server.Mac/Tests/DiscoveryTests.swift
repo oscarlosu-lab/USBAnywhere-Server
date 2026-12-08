@@ -119,4 +119,58 @@ final class DiscoveryTests: XCTestCase {
         XCTAssertTrue(responseString.hasPrefix(expectedPrefix))
         XCTAssertGreaterThan(responseData!.count, expectedPrefix.count)
     }
+
+    func testDiagnosticsExporterBuildsReportAndBundle() throws {
+        let dev = USBDeviceInfo(
+            busId: "1-2",
+            path: "/usb/1-2",
+            busNum: 1,
+            devNum: 2,
+            speed: USBIPConstants.speedSuper,
+            idVendor: 0x34A4,
+            idProduct: 0x0001,
+            bcdDevice: 0x0100,
+            bDeviceClass: 0,
+            bDeviceSubClass: 0,
+            bDeviceProtocol: 0,
+            bConfigurationValue: 1,
+            bNumConfigurations: 1,
+            bNumInterfaces: 2,
+            manufacturer: "Pimax",
+            productName: "Dream Air",
+            serialNumber: "SN123",
+            interfaces: [],
+            isBound: true
+        )
+
+        let report = DiagnosticsExporter.buildDiagnosticReport(
+            appName: "USBAnywhere",
+            version: "3.5.5",
+            primaryIp: "198.51.100.10",
+            serverPort: 3240,
+            isServerActive: true,
+            devices: [dev],
+            recentLogs: ["[12:00:00] Server started", "control_token=SECRET_SHOULD_REDACT"]
+        )
+        XCTAssertTrue(report.contains("3.5.5"))
+        XCTAssertTrue(report.contains("34A4:0001"))
+        XCTAssertTrue(report.contains("Server started"))
+        XCTAssertFalse(report.contains("SECRET_SHOULD_REDACT"))
+
+        let tmpZip = FileManager.default.temporaryDirectory
+            .appendingPathComponent("USBAnywhere_mac_diag_test_\(UUID().uuidString).zip")
+        let exported = try DiagnosticsExporter.exportBundle(
+            to: tmpZip,
+            appName: "USBAnywhere",
+            version: "3.5.5",
+            primaryIp: "198.51.100.10",
+            serverPort: 3240,
+            isServerActive: true,
+            devices: [dev],
+            recentLogs: ["[12:00:00] Server started"],
+            daemonLogPath: "/nonexistent/usbanywhere-server.log"
+        )
+        defer { try? FileManager.default.removeItem(at: exported) }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: exported.path))
+    }
 }
