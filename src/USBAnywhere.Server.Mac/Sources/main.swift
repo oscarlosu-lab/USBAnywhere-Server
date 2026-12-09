@@ -9,7 +9,7 @@ import Foundation
 import SwiftUI
 #endif
 
-let version = "3.5.5"
+let version = "3.5.6"
 
 func printBanner() {
     print("""

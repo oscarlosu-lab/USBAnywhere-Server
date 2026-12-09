@@ -406,4 +406,33 @@ final class ProtocolTests: XCTestCase {
         XCTAssertEqual(Int32(bitPattern: retField(badCfgReply, 20)), -32)
         XCTAssertEqual(retField(badCfgReply, 24), 0)
     }
+
+    func testShortTransferUnderrunAndControlShortNotOkTolerance() throws {
+        XCTAssertTrue(USBTransferResult.isAcceptableShortTransfer(ioStatus: Int32(bitPattern: 0xE00002E8), bytesTransferred: 18))
+        XCTAssertFalse(USBTransferResult.isAcceptableShortTransfer(ioStatus: Int32(bitPattern: 0xE00002E8), bytesTransferred: 18, shortNotOk: true))
+        XCTAssertFalse(USBTransferResult.isAcceptableShortTransfer(ioStatus: -5, bytesTransferred: 18))
+
+        let tx = OutLengthTransport()
+        let handler = URBHandler(device: sampleDevice(), transport: tx)
+
+        // Control IN with URB_SHORT_NOT_OK (0x0001) requesting 255 bytes when device returns 18 bytes
+        let getDescSetup = Data([0x80, 0x06, 0x00, 0x01, 0x00, 0x00, 0xFF, 0x00])
+        let shortCtrlCmd = USBIPPackets.CmdSubmit(
+            seqnum: 30, devid: 1, direction: USBIPConstants.dirIn, ep: 0,
+            transferFlags: USBTransferResult.urbShortNotOkFlag, transferBufferLength: 255,
+            startFrame: 0, numberOfPackets: 0, interval: 0, setup: getDescSetup, transferBuffer: Data()
+        )
+        let shortCtrlReply = handler.handleSubmit(cmd: shortCtrlCmd)
+        XCTAssertEqual(Int32(bitPattern: retField(shortCtrlReply, 20)), 0)
+
+        // HID Report Descriptor GET_DESCRIPTOR (0x22)
+        let hidReportSetup = Data([0x81, 0x06, 0x00, 0x22, 0x00, 0x00, 0x40, 0x00])
+        let hidCmd = USBIPPackets.CmdSubmit(
+            seqnum: 31, devid: 1, direction: USBIPConstants.dirIn, ep: 0,
+            transferFlags: 0, transferBufferLength: 64,
+            startFrame: 0, numberOfPackets: 0, interval: 0, setup: hidReportSetup, transferBuffer: Data()
+        )
+        let hidReply = handler.handleSubmit(cmd: hidCmd)
+        XCTAssertEqual(Int32(bitPattern: retField(hidReply, 20)), 0)
+    }
 }

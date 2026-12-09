@@ -2,7 +2,7 @@
 
 🌐 **Language / Idioma:** [English](README.md) | **Español**
 
-**v3.5.5** | [🌍 Sitio Web Oficial](https://oscarlosu-lab.github.io/USBAnywhere/) | [📦 Releases y Descargas](https://github.com/oscarlosu-lab/USBAnywhere-Server/releases/latest) | [🔗 Cliente USBAnywhere](https://github.com/oscarlosu-lab/USBAnywhere) | [📱 USBAnywhere Android](https://github.com/oscarlosu-lab/USBAnywhere-Android) | [💬 Comunidad Reddit](https://www.reddit.com/r/UsbAnywhere/) | [📖 Manual Windows](docs/USAGE_ES.md) | [🍎 Manual macOS](docs/USAGE_MACOS_ES.md) | [🛠️ Solución de Problemas](docs/TROUBLESHOOTING_ES.md)
+**v3.5.6** | [🌍 Sitio Web Oficial](https://oscarlosu-lab.github.io/USBAnywhere/) | [📦 Releases y Descargas](https://github.com/oscarlosu-lab/USBAnywhere-Server/releases/latest) | [🔗 Cliente USBAnywhere](https://github.com/oscarlosu-lab/USBAnywhere) | [📱 USBAnywhere Android](https://github.com/oscarlosu-lab/USBAnywhere-Android) | [💬 Comunidad Reddit](https://www.reddit.com/r/UsbAnywhere/) | [📖 Manual Windows](docs/USAGE_ES.md) | [🍎 Manual macOS](docs/USAGE_MACOS_ES.md) | [🛠️ Solución de Problemas](docs/TROUBLESHOOTING_ES.md)
 
 **Comparte periféricos USB locales desde PCs Windows y Apple Macs a través de tu red doméstica o VPN.**
 
@@ -33,7 +33,7 @@ Parte del **[Ecosistema de Código Abierto USBAnywhere v3.0+](https://github.com
 
 ---
 
-## 🆕 Novedades en v3.5.5
+## 🆕 Novedades en v3.5.6
 
 - 🩺 **Exportación de Logs de Diagnóstico en 1 Clic (Windows, macOS y Linux)**:
   - **GUI Windows**: Botón **`🩺 Exportar log`** en el panel de actividad (y desde `🔍 Diagnóstico`) para generar un `.zip` redactado (`summary.txt`, `ui_activity.log`, `usbipd_list.txt` y `.log` recientes), abrir el Explorador con el archivo seleccionado y abrir GitHub Issues opcionalmente.
@@ -92,7 +92,7 @@ Parte del **[Ecosistema de Código Abierto USBAnywhere v3.0+](https://github.com
 
 ## 🚀 Inicio Rápido — Servidor Windows
 
-1. Descarga `USBAnywhere-Server_Setup_v3.5.5.exe` o el archivo ZIP portable desde [USBAnywhere Server Releases (v3.5.5)](https://github.com/oscarlosu-lab/USBAnywhere-Server/releases/tag/v3.5.5).
+1. Descarga `USBAnywhere-Server_Setup_v3.5.6.exe` o el archivo ZIP portable desde [USBAnywhere Server Releases (v3.5.6)](https://github.com/oscarlosu-lab/USBAnywhere-Server/releases/tag/v3.5.6).
 2. Inicia `USBAnywhere-Server.exe` normalmente (`asInvoker`, sin pedir UAC al abrir; la elevación se solicita bajo demanda solo al instalar o vincular drivers).
 3. Haz clic en **📤 Compartir** en cualquier periférico (o en **⚡ Compartir Todo**).
 4. Haz clic en la **etiqueta verde con la IP** en la barra superior para copiar la dirección de tu servidor.

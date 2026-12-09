@@ -77,13 +77,13 @@ jobs:
           cp .build/release/usbanywhere-server-mac ../../dist/
           cd ../../dist
           chmod +x usbanywhere-server-mac
-          tar -czvf USBAnywhere-Server-macOS-v3.5.5.tar.gz usbanywhere-server-mac
-          shasum -a 256 usbanywhere-server-mac USBAnywhere-Server-macOS-v3.5.5.tar.gz > SHA256SUMS-macOS.txt
+          tar -czvf USBAnywhere-Server-macOS-v3.5.6.tar.gz usbanywhere-server-mac
+          shasum -a 256 usbanywhere-server-mac USBAnywhere-Server-macOS-v3.5.6.tar.gz > SHA256SUMS-macOS.txt
 
       - name: Upload macOS Server Artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: USBAnywhere-Server-macOS-v3.5.5
+          name: USBAnywhere-Server-macOS-v3.5.6
           path: dist/*
 
   build-and-test-linux:

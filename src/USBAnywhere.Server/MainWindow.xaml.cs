@@ -694,7 +694,7 @@ public partial class MainWindow : Window
 
             string[] recentLogs = txtLog.Text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
             var devicesSnapshot = _deviceCollection.ToList();
-            string appVersion = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "3.5.5";
+            string appVersion = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "3.5.6";
             string? usbipdList = await ServerDiagnosticsService.TryCaptureUsbipdListAsync();
 
             string zipPath = await Task.Run(() => ServerDiagnosticsService.ExportDiagnosticBundle(
