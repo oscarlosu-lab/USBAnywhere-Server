@@ -36,7 +36,10 @@ if command -v apt-get &> /dev/null; then
 elif command -v dnf &> /dev/null; then
     dnf install -y -q usbip hwdata usbutils python3 avahi || true
 elif command -v pacman &> /dev/null; then
-    pacman -Sy --noconfirm usbip hwdata usbutils python avahi || true
+    # Avoid Arch/CachyOS partial upgrades (never `pacman -Sy <pkg>`): try current DB first,
+    # then fall back to a full sync+upgrade (`-Syu`) if the local index is stale.
+    pacman -S --needed --noconfirm usbip hwdata usbutils python avahi || \
+        pacman -Syu --needed --noconfirm usbip hwdata usbutils python avahi || true
 else
     echo -e "${YELLOW}[!] Unknown package manager. Please ensure 'usbip', 'usbutils' and 'python3' are installed.${NC}"
 fi
@@ -80,6 +83,7 @@ ExecStart=${USBIPD_BIN} -4
 Restart=always
 RestartSec=3
 KillMode=process
+TimeoutStopSec=5
 
 [Install]
 WantedBy=multi-user.target
@@ -141,6 +145,7 @@ ExecStart=/usr/bin/python3 /usr/local/bin/usbanywhere-ctl dynamic-daemon
 Restart=always
 RestartSec=3
 KillMode=process
+TimeoutStopSec=5
 
 [Install]
 WantedBy=multi-user.target

@@ -73,7 +73,8 @@ DEFAULT_POLICY = {
     "control_token": "",
     "bind_address": "",
     "disable_autosuspend": True,
-    "reset_xpad_before_bind": True
+    "reset_xpad_before_bind": True,
+    "reset_steam_before_bind": True
 }
 
 def load_policy(path=POLICY_FILE):
@@ -256,6 +257,47 @@ def _has_interface_driver(busid, driver_name, sysfs_root="/sys/bus/usb/devices")
     except OSError:
         pass
     return False
+
+def _is_steam_controller_device(busid, sysfs_root="/sys/bus/usb/devices"):
+    """Return True if the USB device at busid is Valve hardware (e.g. Steam Controller / dongle 28de)."""
+    if not is_valid_busid(busid):
+        return False
+    v_file = os.path.join(sysfs_root, busid.strip(), "idVendor")
+    if not os.path.isfile(v_file):
+        return False
+    try:
+        with open(v_file, "r", encoding="utf-8") as f:
+            return f.read().strip().lower() == "28de"
+    except OSError:
+        return False
+
+def _unbind_hid_steam_linux(busid, sysfs_root="/sys/bus/usb/devices", hid_driver_root="/sys/bus/hid/drivers/steam"):
+    """Best-effort unbind of Linux hid-steam interfaces so the dongle leaves lizard mode cleanly on attach."""
+    if not is_valid_busid(busid) or not os.path.isdir(hid_driver_root):
+        return False
+    clean_bus = busid.strip()
+    unbind_path = os.path.join(hid_driver_root, "unbind")
+    if not os.path.exists(unbind_path):
+        return False
+    unbound = False
+    try:
+        for entry in sorted(os.listdir(hid_driver_root)):
+            if entry in ("bind", "unbind", "new_id", "remove_id", "uevent", "module"):
+                continue
+            full_entry = os.path.join(hid_driver_root, entry)
+            if not os.path.islink(full_entry):
+                continue
+            target = os.path.realpath(full_entry)
+            if f"/{clean_bus}/" in target or entry.startswith(f"{clean_bus}:"):
+                try:
+                    with open(unbind_path, "w", encoding="utf-8") as f:
+                        f.write(entry)
+                    unbound = True
+                except OSError:
+                    pass
+    except OSError:
+        pass
+    return unbound
 
 def _reset_usb_device_linux(busid, sysfs_root="/sys/bus/usb/devices"):
     """Perform a clean USB device reset via USBDEVFS_RESET ioctl (with authorized fallback)."""
@@ -521,7 +563,12 @@ def start_service():
             apply_usbipd_systemd_dropin(load_policy().get("bind_address", ""))
         except Exception as e:
             print(f"{YELLOW}[!] Skipping usbipd bind override: {e}{RESET}")
-        rc, _, err = run_cmd_result(["systemctl", "restart", "usbipd"])
+        rc, _, err = run_cmd_result(["systemctl", "restart", "usbipd"], timeout=15)
+        if rc is None:
+            print(f"{YELLOW}[!] usbipd restart timed out; forcing clean stop and start...{RESET}")
+            run_cmd_result(["systemctl", "kill", "-s", "SIGKILL", "usbipd"], timeout=5)
+            run_cmd_result(["pkill", "-x", "usbipd"], timeout=5)
+            rc, _, err = run_cmd_result(["systemctl", "start", "usbipd"], timeout=15)
         if rc != 0:
             print(f"{RED}✗ Failed to start usbipd via systemd: {err or f'exit code {rc}'}{RESET}")
             return False
@@ -543,8 +590,8 @@ def stop_service():
         print(f"{GREEN}✓ macOS service stopped.{RESET}")
         return True
     elif IS_LINUX:
-        run_cmd(["systemctl", "stop", "usbipd"])
-        run_cmd(["pkill", "-f", "usbipd"])
+        run_cmd_result(["systemctl", "stop", "usbipd"], timeout=15)
+        run_cmd_result(["pkill", "-x", "usbipd"], timeout=5)
         print(f"{GREEN}✓ Linux service stopped.{RESET}")
         return True
     return False
@@ -702,7 +749,10 @@ def _share_device_linux(busid, bin_path, reset_device=False):
             return False
 
         pol = load_policy()
-        if reset_device or (pol.get("reset_xpad_before_bind", True) and _has_interface_driver(busid, "xpad")):
+        is_steam_dev = pol.get("reset_steam_before_bind", True) and _is_steam_controller_device(busid)
+        if is_steam_dev:
+            _unbind_hid_steam_linux(busid)
+        if reset_device or is_steam_dev or (pol.get("reset_xpad_before_bind", True) and _has_interface_driver(busid, "xpad")):
             if _reset_usb_device_linux(busid):
                 time.sleep(0.3)
                 _wait_udev_settle(2)
@@ -1966,6 +2016,9 @@ def _render_dashboard(role, temporary):
             continue
         except KeyboardInterrupt:
             print(f"\n{YELLOW}Cancelled.{RESET}")
+            pause()
+        except Exception as e:
+            print(f"\n{RED}✗ Action error: {e}{RESET}")
             pause()
 
 # ══════════════════════════════════════════════════════════════════════════════
