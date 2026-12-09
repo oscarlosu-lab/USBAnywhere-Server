@@ -171,11 +171,7 @@ public final class IOUSBHostSession: USBDeviceTransport {
                 try pipe.clearStall()
                 return .ok(Data(), actualLength: 0)
             } catch {
-                let code = Int32(truncatingIfNeeded: (error as NSError).code)
-                if USBTransferResult.isAcceptableShortTransfer(ioStatus: code, bytesTransferred: bytesTransferred, shortNotOk: false) {
-                    return .ok(Data(bytes: buffer.bytes, count: max(0, min(bytesTransferred, buffer.length))))
-                }
-                return .fail(Self.linuxErrno(code))
+                return .fail(Self.linuxErrno(Int32(truncatingIfNeeded: (error as NSError).code)))
             }
         }
         controlLock.lock()
@@ -206,11 +202,7 @@ public final class IOUSBHostSession: USBDeviceTransport {
                 try dev.__send(request, data: outBuf, bytesTransferred: &bytesTransferred, completionTimeout: 5.0)
                 return .ok(Data(), actualLength: UInt32(max(0, bytesTransferred)))
             } catch {
-                let code = Int32(truncatingIfNeeded: (error as NSError).code)
-                if USBTransferResult.isAcceptableShortTransfer(ioStatus: code, bytesTransferred: bytesTransferred, shortNotOk: false) {
-                    return .ok(Data(bytes: buffer.bytes, count: max(0, min(bytesTransferred, buffer.length))))
-                }
-                return .fail(Self.linuxErrno(code))
+                return .fail(Self.linuxErrno(Int32(truncatingIfNeeded: (error as NSError).code)))
             }
         }
     }
@@ -291,11 +283,7 @@ public final class IOUSBHostSession: USBDeviceTransport {
                 }
                 return .fail(Self.linuxErrno(ioStatus))
             } catch {
-                let code = Int32(truncatingIfNeeded: (error as NSError).code)
-                if USBTransferResult.isAcceptableShortTransfer(ioStatus: code, bytesTransferred: bytesTransferred, shortNotOk: false) {
-                    return .ok(Data(bytes: buffer.bytes, count: max(0, min(bytesTransferred, buffer.length))))
-                }
-                return .fail(Self.linuxErrno(code))
+                return .fail(Self.linuxErrno(Int32(truncatingIfNeeded: (error as NSError).code)))
             }
         } else {
             let outData = data ?? Data()
@@ -328,11 +316,7 @@ public final class IOUSBHostSession: USBDeviceTransport {
                 }
                 return .fail(Self.linuxErrno(ioStatus))
             } catch {
-                let code = Int32(truncatingIfNeeded: (error as NSError).code)
-                if USBTransferResult.isAcceptableShortTransfer(ioStatus: code, bytesTransferred: bytesTransferred, shortNotOk: false) {
-                    return .ok(Data(bytes: buffer.bytes, count: max(0, min(bytesTransferred, buffer.length))))
-                }
-                return .fail(Self.linuxErrno(code))
+                return .fail(Self.linuxErrno(Int32(truncatingIfNeeded: (error as NSError).code)))
             }
         }
     }
