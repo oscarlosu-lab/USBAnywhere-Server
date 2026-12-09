@@ -1,5 +1,12 @@
 # CHANGELOG - USBAnywhere Server
 
+## [3.5.6] - 2026-12-08
+
+### Fixed & Hardened
+- **macOS `IOUSBHost` Short-Packet Underrun Fix (`IOUSBHostSession.swift`)**: Accept `kIOReturnUnderrun` (`0xE00002E8`) when `actualLength > 0` on IN transfers instead of aborting valid short packets, verified with new `ProtocolTests.swift` unit tests.
+- **VBoxUSB 7.2.x Driver Advisory (`DriverInstaller.cs`, `VBoxDriverAdvisoryTests.cs`)**: Added `EvaluateVBoxUsbDriverInf` to warn when `VBoxUSB.inf` is older than `7.2.14` on Windows 11.
+- **macOS URB Framing, Owner-Only ACLs & Portable Thread Pool**: Consolidated owner-only ACL enforcement, macOS URB framing checks, and portable thread pool bounds.
+
 ## [3.5.5] - 2026-12-08
 
 ### Added & Improved

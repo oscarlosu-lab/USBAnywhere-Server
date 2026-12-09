@@ -145,14 +145,14 @@ final class DiscoveryTests: XCTestCase {
 
         let report = DiagnosticsExporter.buildDiagnosticReport(
             appName: "USBAnywhere",
-            version: "3.5.5",
+            version: "3.5.6",
             primaryIp: "198.51.100.10",
             serverPort: 3240,
             isServerActive: true,
             devices: [dev],
             recentLogs: ["[12:00:00] Server started", "control_token=SECRET_SHOULD_REDACT"]
         )
-        XCTAssertTrue(report.contains("3.5.5"))
+        XCTAssertTrue(report.contains("3.5.6"))
         XCTAssertTrue(report.contains("34A4:0001"))
         XCTAssertTrue(report.contains("Server started"))
         XCTAssertFalse(report.contains("SECRET_SHOULD_REDACT"))
@@ -162,7 +162,7 @@ final class DiscoveryTests: XCTestCase {
         let exported = try DiagnosticsExporter.exportBundle(
             to: tmpZip,
             appName: "USBAnywhere",
-            version: "3.5.5",
+            version: "3.5.6",
             primaryIp: "198.51.100.10",
             serverPort: 3240,
             isServerActive: true,

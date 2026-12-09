@@ -21,6 +21,25 @@ public class DriverInstaller
 
     public bool IsUsbipdInstalled() => GetInstalledUsbipdPath() != null;
 
+    public static (Version? DriverVersion, bool IsAffectedByVBox722Bsod, string? Advisory) EvaluateVBoxUsbDriverInf(string? infContent)
+    {
+        if (string.IsNullOrWhiteSpace(infContent))
+            return (null, false, null);
+
+        var m = System.Text.RegularExpressions.Regex.Match(
+            infContent,
+            @"DriverVer\s*=\s*\d{2}/\d{2}/\d{4}\s*,\s*([0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?)",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        if (!m.Success || !Version.TryParse(m.Groups[1].Value, out var ver))
+            return (null, false, null);
+
+        bool affected = ver < new Version(7, 2, 14);
+        string? advisory = affected
+            ? $"VBoxUSB.inf version {ver} is older than 7.2.14 and may trigger Win11 BSODs; update VirtualBox USB drivers to >= 7.2.14."
+            : null;
+        return (ver, affected, advisory);
+    }
+
     public static string? GetInstalledUsbipdPath()
     {
         try
