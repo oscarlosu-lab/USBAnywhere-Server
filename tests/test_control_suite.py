@@ -154,5 +154,88 @@ class TestControlSuite(unittest.TestCase):
                 self.assertNotIn("TOP_SECRET_123", pol_raw)
                 self.assertIn("<redacted>", pol_raw)
 
+    def test_parse_version_tuple_and_extract_script_version(self):
+        mod = _load_ctl_module()
+        self.assertEqual(mod.parse_version_tuple("v3.6.5"), (3, 6, 5))
+        self.assertEqual(mod.parse_version_tuple("3.7.0"), (3, 7, 0))
+        self.assertTrue(mod.parse_version_tuple("3.7.0") > mod.parse_version_tuple("3.6.5"))
+        self.assertEqual(mod.extract_script_version('#!/usr/bin/env python3\nVERSION = "9.8.7"\n'), "9.8.7")
+        self.assertEqual(mod.extract_script_version("no version here"), "")
+
+    def test_check_for_update_detects_newer_version_and_rejects_invalid_python(self):
+        mod = _load_ctl_module()
+        good_remote = '#!/usr/bin/env python3\nVERSION = "9.9.9"\nprint("ok")\n'
+        with mock.patch.object(mod, "fetch_url_text", return_value=good_remote):
+            info, body = mod.check_for_update()
+        self.assertTrue(info["update_available"])
+        self.assertEqual(info["remote_version"], "9.9.9")
+        self.assertEqual(body, good_remote)
+
+        bad_remote = "#!/usr/bin/env python3\ndef broken(:\n"
+        with mock.patch.object(mod, "fetch_url_text", return_value=bad_remote):
+            with self.assertRaises(SyntaxError):
+                mod.check_for_update()
+
+        with mock.patch.object(mod, "fetch_url_text", return_value="echo not python"):
+            with self.assertRaises(ValueError):
+                mod.check_for_update()
+
+    def test_run_self_update_check_only_and_up_to_date(self):
+        import io, contextlib
+        mod = _load_ctl_module()
+        same_remote = f'#!/usr/bin/env python3\nVERSION = "{mod.VERSION}"\n'
+        buf = io.StringIO()
+        with mock.patch.object(mod, "fetch_url_text", return_value=same_remote), \
+             contextlib.redirect_stdout(buf):
+            ok = mod.run_self_update(check_only=True, json_output=True)
+        self.assertTrue(ok)
+        payload = json.loads(buf.getvalue())
+        self.assertTrue(payload["ok"])
+        self.assertFalse(payload["update_available"])
+
+        buf2 = io.StringIO()
+        with mock.patch.object(mod, "fetch_url_text", return_value=same_remote), \
+             contextlib.redirect_stdout(buf2):
+            ok2 = mod.run_self_update(check_only=False, force=False)
+        self.assertTrue(ok2)
+        self.assertIn("Already up to date", buf2.getvalue())
+
+    def test_run_self_update_declines_without_confirmation(self):
+        mod = _load_ctl_module()
+        newer_remote = '#!/usr/bin/env python3\nVERSION = "9.9.9"\n'
+        with mock.patch.object(mod, "fetch_url_text", return_value=newer_remote) as fetch_mock, \
+             mock.patch.object(mod, "IS_LINUX", True), \
+             mock.patch.object(mod, "is_root", return_value=True), \
+             mock.patch("builtins.input", return_value="n"):
+            ok = mod.run_self_update(check_only=False, assume_yes=False)
+        self.assertFalse(ok)
+        fetch_mock.assert_called_once()
+
+    def test_run_self_update_runs_verified_installer_and_restores_backup_on_failure(self):
+        mod = _load_ctl_module()
+        newer_remote = '#!/usr/bin/env python3\nVERSION = "9.9.9"\n'
+        good_bash = "#!/usr/bin/env bash\necho ok\n"
+        fake_res_ok = mock.Mock(returncode=0)
+        fake_res_fail = mock.Mock(returncode=1)
+
+        with mock.patch.object(mod, "fetch_url_text", side_effect=[newer_remote, good_bash]), \
+             mock.patch.object(mod, "IS_LINUX", True), \
+             mock.patch.object(mod, "is_root", return_value=True), \
+             mock.patch.object(mod.os.path, "isfile", return_value=False), \
+             mock.patch.object(mod.subprocess, "run", return_value=fake_res_ok) as run_mock:
+            ok = mod.run_self_update(assume_yes=True)
+        self.assertTrue(ok)
+        self.assertEqual(run_mock.call_args[0][0][0], "bash")
+
+        with mock.patch.object(mod, "fetch_url_text", side_effect=[newer_remote, good_bash]), \
+             mock.patch.object(mod, "IS_LINUX", True), \
+             mock.patch.object(mod, "is_root", return_value=True), \
+             mock.patch.object(mod.os.path, "isfile", return_value=True), \
+             mock.patch.object(mod.shutil, "copy2") as copy_mock, \
+             mock.patch.object(mod.subprocess, "run", return_value=fake_res_fail):
+            ok_fail = mod.run_self_update(assume_yes=True)
+        self.assertFalse(ok_fail)
+        self.assertEqual(copy_mock.call_count, 2)
+
 if __name__ == "__main__":
     unittest.main()
