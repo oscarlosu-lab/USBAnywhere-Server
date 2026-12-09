@@ -237,5 +237,69 @@ class TestControlSuite(unittest.TestCase):
         self.assertFalse(ok_fail)
         self.assertEqual(copy_mock.call_count, 2)
 
+    def test_start_service_recovers_from_timeout_without_traceback(self):
+        mod = _load_ctl_module()
+        calls = []
+
+        def fake_run_cmd_result(cmd, timeout=30):
+            calls.append(cmd)
+            if cmd[:2] == ["systemctl", "restart"]:
+                return None, "", f"timed out after {timeout}s"
+            if cmd[:2] == ["systemctl", "start"]:
+                return 0, "", ""
+            return 0, "", ""
+
+        with mock.patch.object(mod, "IS_LINUX", True), \
+             mock.patch.object(mod, "IS_MACOS", False), \
+             mock.patch.object(mod, "is_root", return_value=True), \
+             mock.patch.object(mod, "load_policy", return_value={"bind_address": ""}), \
+             mock.patch.object(mod, "apply_usbipd_systemd_dropin", return_value="unchanged"), \
+             mock.patch.object(mod, "run_cmd_result", side_effect=fake_run_cmd_result):
+            ok = mod.start_service()
+
+        self.assertTrue(ok)
+        self.assertIn(["systemctl", "restart", "usbipd"], calls)
+        self.assertIn(["systemctl", "kill", "-s", "SIGKILL", "usbipd"], calls)
+        self.assertIn(["systemctl", "start", "usbipd"], calls)
+
+    def test_share_device_resets_steam_controller_and_unbinds_hid_steam(self):
+        import tempfile
+        mod = _load_ctl_module()
+        with tempfile.TemporaryDirectory() as tmpdir:
+            bus_dir = os.path.join(tmpdir, "sys_usb", "1-1.4")
+            os.makedirs(bus_dir, exist_ok=True)
+            with open(os.path.join(bus_dir, "idVendor"), "w", encoding="utf-8") as f:
+                f.write("28de\n")
+            with open(os.path.join(bus_dir, "idProduct"), "w", encoding="utf-8") as f:
+                f.write("1142\n")
+
+            hid_drv = os.path.join(tmpdir, "hid_steam")
+            os.makedirs(hid_drv, exist_ok=True)
+            unbind_file = os.path.join(hid_drv, "unbind")
+            with open(unbind_file, "w", encoding="utf-8") as f:
+                f.write("")
+            target_dev = os.path.join(bus_dir, "1-1.4:1.0", "0003:28DE:1142.0001")
+            os.makedirs(target_dev, exist_ok=True)
+            os.symlink(target_dev, os.path.join(hid_drv, "0003:28DE:1142.0001"))
+
+            self.assertTrue(mod._is_steam_controller_device("1-1.4", sysfs_root=os.path.join(tmpdir, "sys_usb")))
+            self.assertTrue(mod._unbind_hid_steam_linux("1-1.4", sysfs_root=os.path.join(tmpdir, "sys_usb"), hid_driver_root=hid_drv))
+            with open(unbind_file, "r", encoding="utf-8") as f:
+                self.assertEqual(f.read(), "0003:28DE:1142.0001")
+
+        events = []
+        with mock.patch.object(mod, "load_policy", return_value={"reset_steam_before_bind": True, "disable_autosuspend": False, "reset_xpad_before_bind": False}), \
+             mock.patch.object(mod.os.path, "exists", return_value=True), \
+             mock.patch.object(mod, "_wait_udev_settle"), \
+             mock.patch.object(mod, "_is_steam_controller_device", return_value=True), \
+             mock.patch.object(mod, "_unbind_hid_steam_linux", side_effect=lambda b: events.append(("unbind_steam", b)) or True), \
+             mock.patch.object(mod, "_reset_usb_device_linux", side_effect=lambda b: events.append(("reset", b)) or True), \
+             mock.patch.object(mod, "_get_usbip_host_status", side_effect=[0, 1]), \
+             mock.patch.object(mod.subprocess, "run", return_value=mock.Mock(stdout="bound", returncode=0)):
+            ok = mod._share_device_linux("1-1.4", "/usr/sbin/usbip", reset_device=False)
+
+        self.assertTrue(ok)
+        self.assertEqual(events, [("unbind_steam", "1-1.4"), ("reset", "1-1.4")])
+
 if __name__ == "__main__":
     unittest.main()
