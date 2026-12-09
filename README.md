@@ -156,6 +156,11 @@ sudo usbanywhere-ctl start
 sudo usbanywhere-ctl stop
 sudo usbanywhere-ctl restart
 
+# Server & Control Suite update (preserves /etc/usbanywhere):
+usbanywhere-ctl update --check
+sudo usbanywhere-ctl update
+sudo usbanywhere-ctl update --force
+
 # Device inventory & binding:
 usbanywhere-ctl list
 sudo usbanywhere-ctl share 1-1

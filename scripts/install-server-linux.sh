@@ -90,13 +90,16 @@ systemctl enable usbipd
 systemctl restart usbipd
 
 echo -e "${BLUE}[4/5] Installing unified Control Suite (usbanywhere-ctl)...${NC}"
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-if [ -f "$SCRIPT_DIR/usbanywhere-ctl" ]; then
+SCRIPT_DIR=""
+if [ -n "${BASH_SOURCE[0]:-}" ] && [ -f "${BASH_SOURCE[0]}" ]; then
+    SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+fi
+if [ -n "$SCRIPT_DIR" ] && [ -f "$SCRIPT_DIR/usbanywhere-ctl" ]; then
     cp "$SCRIPT_DIR/usbanywhere-ctl" /usr/local/bin/usbanywhere-ctl
     chmod +x /usr/local/bin/usbanywhere-ctl
 else
     # Download latest if running via curl pipe
-    curl -fsSL https://raw.githubusercontent.com/oscarlosu-lab/USBAnywhere/main/scripts/usbanywhere-ctl -o /usr/local/bin/usbanywhere-ctl
+    curl -fsSL https://raw.githubusercontent.com/oscarlosu-lab/USBAnywhere-Server/main/scripts/usbanywhere-ctl -o /usr/local/bin/usbanywhere-ctl
     chmod +x /usr/local/bin/usbanywhere-ctl
 fi
 
