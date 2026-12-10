@@ -1,5 +1,7 @@
 # Security Policy — USBAnywhere Server
 
+🌐 **Language / Idioma:** **English** | [Español](SECURITY_ES.md)
+
 ## Supported Versions
 
 | Version | Supported | Status |
