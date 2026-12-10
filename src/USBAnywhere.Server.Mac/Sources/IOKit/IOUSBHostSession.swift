@@ -186,7 +186,7 @@ public final class IOUSBHostSession: USBDeviceTransport {
         USBTransferResult.mapIOReturnToLinuxErrno(code)
     }
 
-    private static func Self.runObjCGuarded<T>(_ body: () throws -> T) throws -> T {
+    private static func runObjCGuarded<T>(_ body: () throws -> T) throws -> T {
         #if canImport(MacObjCGuard)
         var swiftError: Error?
         var result: T?
