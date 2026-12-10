@@ -47,7 +47,7 @@ public final class URBHandler {
                     let outLen: UInt32 = wLen == 0 ? 0 : (result.actualLength ?? UInt32(cmd.transferBuffer.count))
                     return USBIPPackets.encodeRetSubmit(
                         seqnum: cmd.seqnum, devid: cmd.devid, direction: direction,
-                        ep: 0, status: 0,
+                        ep: 0, status: result.error ?? 0,
                         actualLength: isIn ? UInt32(clampedData.count) : outLen,
                         transferData: isIn ? clampedData : Data()
                     )
@@ -64,14 +64,21 @@ public final class URBHandler {
         }
 
         if let tx = transport {
-            let result = tx.bulkOrInterruptTransfer(endpoint: UInt8(ep & 0xFF), direction: direction, data: cmd.transferBuffer, maxLength: Int(bufferLength), shouldAbort: shouldAbort)
+            let result = tx.bulkOrInterruptTransfer(
+                endpoint: UInt8(ep & 0xFF),
+                direction: direction,
+                data: cmd.transferBuffer,
+                maxLength: Int(bufferLength),
+                transferFlags: cmd.transferFlags,
+                shouldAbort: shouldAbort
+            )
             if let realPayload = result.data {
                 let isIn = direction == USBIPConstants.dirIn
                 let clampedPayload = isIn && realPayload.count > Int(bufferLength) ? Data(realPayload.prefix(Int(bufferLength))) : realPayload
                 let outLen = result.actualLength ?? UInt32(cmd.transferBuffer.isEmpty ? Int(cmd.transferBufferLength) : cmd.transferBuffer.count)
                 return USBIPPackets.encodeRetSubmit(
                     seqnum: cmd.seqnum, devid: cmd.devid, direction: direction,
-                    ep: ep, status: 0,
+                    ep: ep, status: result.error ?? 0,
                     actualLength: isIn ? UInt32(clampedPayload.count) : outLen,
                     transferData: isIn ? clampedPayload : Data()
                 )

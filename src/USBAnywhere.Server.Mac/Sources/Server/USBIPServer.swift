@@ -114,22 +114,20 @@ public final class USBIPServer {
             var noSigPipe: Int32 = 1
             setsockopt(clientFd, SOL_SOCKET, SO_NOSIGPIPE, &noSigPipe, socklen_t(MemoryLayout<Int32>.size))
             #endif
+            var tcpNoDelay: Int32 = 1
+            setsockopt(clientFd, Int32(IPPROTO_TCP), TCP_NODELAY, &tcpNoDelay, socklen_t(MemoryLayout<Int32>.size))
             var rcvTimeout = timeval(tv_sec: 30, tv_usec: 0)
             setsockopt(clientFd, SOL_SOCKET, SO_RCVTIMEO, &rcvTimeout, socklen_t(MemoryLayout<timeval>.size))
             // A USB/IP client that stops reading must not park a worker in send() forever.
             var sndTimeout = timeval(tv_sec: 10, tv_usec: 0)
             setsockopt(clientFd, SOL_SOCKET, SO_SNDTIMEO, &sndTimeout, socklen_t(MemoryLayout<timeval>.size))
-            // B1: an idle-but-alive USB/IP client only sends TCP keepalive probes (1 byte with a
-            // repeated seq that the kernel consumes, never recv()), so silence at the socket is
-            // NOT evidence of a dead peer and an app-level idle timer would kill healthy
-            // sessions. Let the kernel prove liveness: if the peer really is gone, the socket
-            // errors out after keepIdle + keepCnt*keepIntvl (~60s) and the deferred
-            // transport.close() releases the captured device instead of holding it until reboot.
+            // An idle-but-alive USB/IP client only sends TCP keepalive probes, so silence at
+            // recv() is not a dead peer. Kernel keepalive probes release captured hardware in ~35s.
             var keepAlive: Int32 = 1
             setsockopt(clientFd, SOL_SOCKET, SO_KEEPALIVE, &keepAlive, socklen_t(MemoryLayout<Int32>.size))
             #if canImport(Darwin)
-            var keepIdle: Int32 = 30
-            var keepInterval: Int32 = 10
+            var keepIdle: Int32 = 20
+            var keepInterval: Int32 = 5
             var keepCount: Int32 = 3
             setsockopt(clientFd, IPPROTO_TCP, TCP_KEEPALIVE, &keepIdle, socklen_t(MemoryLayout<Int32>.size))
             setsockopt(clientFd, IPPROTO_TCP, TCP_KEEPINTVL, &keepInterval, socklen_t(MemoryLayout<Int32>.size))
@@ -277,7 +275,15 @@ public final class USBIPServer {
     }
     
     private func enterURBLoop(fd: Int32, device: USBDeviceInfo, transport: USBDeviceTransport?) {
-        defer { transport?.close() }
+        let socketGuard = SocketLifecycleGuard(fd: fd)
+        transport?.onDeviceRemoved = { [weak socketGuard] in
+            socketGuard?.interrupt()
+        }
+        defer {
+            socketGuard.markClosed()
+            transport?.onDeviceRemoved = nil
+            transport?.close()
+        }
 
         let handler = URBHandler(device: device, transport: transport)
 
@@ -288,6 +294,7 @@ public final class USBIPServer {
         let writeLock = NSLock()
         let cancelRegistry = CancelRegistry()
         let maxPendingURBs = 128
+        let maxPendingBytes = 8 * 1024 * 1024
 
         func sendUnlinkReply(
             seqnum: UInt32,
@@ -355,7 +362,8 @@ public final class USBIPServer {
                     guard readExact(fd: fd, count: Int(cmd.numberOfPackets) * 16) != nil else { break }
                 }
 
-                if cancelRegistry.inFlightCount >= maxPendingURBs {
+                if cancelRegistry.inFlightCount >= maxPendingURBs ||
+                    cancelRegistry.inFlightBytes + Int(fullCmd.transferBufferLength) > maxPendingBytes {
                     let eagainReply = USBIPPackets.encodeRetSubmit(
                         seqnum: fullCmd.seqnum, devid: fullCmd.devid, direction: fullCmd.direction,
                         ep: fullCmd.ep, status: -11, actualLength: 0
@@ -369,7 +377,12 @@ public final class USBIPServer {
                 
                 // Registered here (reader thread, before dispatch) so a CMD_UNLINK that
                 // arrives while the transfer is queued is still matched.
-                guard cancelRegistry.register(fullCmd.seqnum, ep: UInt8(fullCmd.ep & 0xFF), direction: fullCmd.direction) else {
+                guard cancelRegistry.register(
+                    fullCmd.seqnum,
+                    ep: UInt8(fullCmd.ep & 0xFF),
+                    direction: fullCmd.direction,
+                    byteCost: Int(fullCmd.transferBufferLength)
+                ) else {
                     let dupReply = USBIPPackets.encodeRetSubmit(
                         seqnum: fullCmd.seqnum, devid: fullCmd.devid, direction: fullCmd.direction,
                         ep: fullCmd.ep, status: -32, actualLength: 0
@@ -392,7 +405,9 @@ public final class USBIPServer {
                         cancelRegistry.isCancelled(fullCmd.seqnum) || !self.isRunning
                     }
                     if !reply(retPacket, seqnum: fullCmd.seqnum) {
-                        shutdown(fd, SHUT_RDWR)
+                        socketGuard.interrupt()
+                    } else if transport != nil, Self.retSubmitStatus(from: retPacket) == -19 {
+                        socketGuard.interrupt()
                     }
                 }
                 
@@ -417,7 +432,7 @@ public final class USBIPServer {
         transport?.abortAll()
         if group.wait(timeout: .now() + 5) == .timedOut {
             emitLog("⚠️ In-flight URB drain timed out; shutting the socket down to release workers")
-            shutdown(fd, SHUT_RDWR)
+            socketGuard.interrupt()
             _ = group.wait(timeout: .now() + 5)
         }
         cancelRegistry.clear()
@@ -455,6 +470,15 @@ public final class USBIPServer {
         count == 0 || count == UInt32.max || count <= 1024
     }
 
+    static func retSubmitStatus(from retPacket: Data) -> Int32? {
+        guard retPacket.count >= 24 else { return nil }
+        let raw = (UInt32(retPacket[20]) << 24)
+            | (UInt32(retPacket[21]) << 16)
+            | (UInt32(retPacket[22]) << 8)
+            | UInt32(retPacket[23])
+        return Int32(bitPattern: raw)
+    }
+
     private func readExact(fd: Int32, count: Int, retryOnTimeout: Bool = true) -> Data? {
         var data = Data(count: count)
         var totalRead = 0
@@ -476,14 +500,32 @@ public final class USBIPServer {
         return data
     }
     
-    private func writeExact(fd: Int32, data: Data) -> Bool {
+    private func writeExact(fd: Int32, data: Data, timeoutMs: UInt64 = 10_000) -> Bool {
         var totalWritten = 0
         let count = data.count
+        let deadlineNs = DispatchTime.now().uptimeNanoseconds &+ (timeoutMs * 1_000_000)
         
         while totalWritten < count {
+            let nowNs = DispatchTime.now().uptimeNanoseconds
+            if nowNs >= deadlineNs {
+                return false
+            }
+            let remainingMs = Int32(min((deadlineNs - nowNs) / 1_000_000 + 1, 1000))
+            var pfd = pollfd(fd: fd, events: Int16(POLLOUT), revents: 0)
+            let ready = poll(&pfd, 1, remainingMs)
+            if ready < 0 {
+                if errno == EINTR { continue }
+                return false
+            }
+            if ready == 0 {
+                continue
+            }
             let bytesWritten = data.withUnsafeBytes { ptr -> Int in
                 guard let base = ptr.baseAddress else { return -1 }
-                return send(fd, base.advanced(by: totalWritten), count - totalWritten, 0)
+                return send(fd, base.advanced(by: totalWritten), count - totalWritten, Int32(MSG_DONTWAIT))
+            }
+            if bytesWritten < 0 && (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK) {
+                continue
             }
             if bytesWritten <= 0 {
                 return false
@@ -491,6 +533,30 @@ public final class USBIPServer {
             totalWritten += bytesWritten
         }
         return true
+    }
+}
+
+internal final class SocketLifecycleGuard {
+    private let fd: Int32
+    private let lock = NSLock()
+    private var closed = false
+
+    init(fd: Int32) {
+        self.fd = fd
+    }
+
+    func interrupt() {
+        lock.lock()
+        defer { lock.unlock() }
+        if !closed && fd >= 0 {
+            shutdown(fd, SHUT_RDWR)
+        }
+    }
+
+    func markClosed() {
+        lock.lock()
+        closed = true
+        lock.unlock()
     }
 }
 
@@ -527,8 +593,9 @@ internal final class EndpointQueuePool {
 /// so queued URBs can be skipped before execution and late replies dropped after RET_UNLINK.
 internal final class CancelRegistry {
     private let lock = NSLock()
-    private var inFlight: [UInt32: (ep: UInt8, direction: UInt32)] = [:]
+    private var inFlight: [UInt32: (ep: UInt8, direction: UInt32, byteCost: Int)] = [:]
     private var cancelled: Set<UInt32> = []
+    private var _inFlightBytes: Int = 0
 
     var inFlightCount: Int {
         lock.lock()
@@ -536,15 +603,23 @@ internal final class CancelRegistry {
         return inFlight.count
     }
 
+    var inFlightBytes: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return _inFlightBytes
+    }
+
     /// Called before a CMD_SUBMIT is dispatched. Returns false if `seqnum` is already in flight.
     @discardableResult
-    func register(_ seqnum: UInt32, ep: UInt8 = 0, direction: UInt32 = 0) -> Bool {
+    func register(_ seqnum: UInt32, ep: UInt8 = 0, direction: UInt32 = 0, byteCost: Int = 0) -> Bool {
         lock.lock()
         defer { lock.unlock() }
         if inFlight[seqnum] != nil {
             return false
         }
-        inFlight[seqnum] = (ep, direction)
+        let safeCost = max(0, byteCost)
+        inFlight[seqnum] = (ep, direction, safeCost)
+        _inFlightBytes += safeCost
         return true
     }
 
@@ -555,7 +630,7 @@ internal final class CancelRegistry {
         defer { lock.unlock() }
         guard let target = inFlight[seqnum] else { return nil }
         cancelled.insert(seqnum)
-        return target
+        return (target.ep, target.direction)
     }
 
     func isCancelled(_ seqnum: UInt32) -> Bool {
@@ -569,7 +644,9 @@ internal final class CancelRegistry {
         lock.lock()
         defer { lock.unlock() }
         guard cancelled.remove(seqnum) != nil else { return false }
-        inFlight.removeValue(forKey: seqnum)
+        if let entry = inFlight.removeValue(forKey: seqnum) {
+            _inFlightBytes = max(0, _inFlightBytes - entry.byteCost)
+        }
         return true
     }
 
@@ -577,7 +654,9 @@ internal final class CancelRegistry {
     func complete(_ seqnum: UInt32) -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        inFlight.removeValue(forKey: seqnum)
+        if let entry = inFlight.removeValue(forKey: seqnum) {
+            _inFlightBytes = max(0, _inFlightBytes - entry.byteCost)
+        }
         return cancelled.remove(seqnum) != nil
     }
 
@@ -585,6 +664,7 @@ internal final class CancelRegistry {
         lock.lock()
         inFlight.removeAll()
         cancelled.removeAll()
+        _inFlightBytes = 0
         lock.unlock()
     }
 }

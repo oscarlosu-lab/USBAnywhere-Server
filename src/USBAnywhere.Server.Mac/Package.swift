@@ -16,10 +16,16 @@ let package = Package(
     ],
     dependencies: [],
     targets: [
+        .target(
+            name: "MacObjCGuard",
+            path: "Sources/MacObjCGuard",
+            publicHeadersPath: "include"
+        ),
         .executableTarget(
             name: "USBAnywhereServerMac",
-            dependencies: [],
+            dependencies: ["MacObjCGuard"],
             path: "Sources",
+            exclude: ["MacObjCGuard"],
             linkerSettings: [
                 .linkedFramework("IOKit"),
                 .linkedFramework("IOUSBHost"),
