@@ -2,7 +2,7 @@
 
 🌐 **Language / Idioma:** [English](README.md) | **Español**
 
-**v3.5.6** | [🌍 Sitio Web Oficial](https://oscarlosu-lab.github.io/USBAnywhere/) | [📦 Releases y Descargas](https://github.com/oscarlosu-lab/USBAnywhere-Server/releases/latest) | [🔗 Cliente USBAnywhere](https://github.com/oscarlosu-lab/USBAnywhere) | [📱 USBAnywhere Android](https://github.com/oscarlosu-lab/USBAnywhere-Android) | [💬 Comunidad Reddit](https://www.reddit.com/r/UsbAnywhere/) | [📖 Manual Windows](docs/USAGE_ES.md) | [🍎 Manual macOS](docs/USAGE_MACOS_ES.md) | [🛠️ Solución de Problemas](docs/TROUBLESHOOTING_ES.md)
+**v3.5.7** | [🌍 Sitio Web Oficial](https://oscarlosu-lab.github.io/USBAnywhere/) | [📦 Releases y Descargas](https://github.com/oscarlosu-lab/USBAnywhere-Server/releases/latest) | [🔗 Cliente USBAnywhere](https://github.com/oscarlosu-lab/USBAnywhere) | [📱 USBAnywhere Android](https://github.com/oscarlosu-lab/USBAnywhere-Android) | [💬 Comunidad Reddit](https://www.reddit.com/r/UsbAnywhere/) | [📖 Manual Windows](docs/USAGE_ES.md) | [🍎 Manual macOS](docs/USAGE_MACOS_ES.md) | [🛠️ Solución de Problemas](docs/TROUBLESHOOTING_ES.md)
 
 **Comparte periféricos USB locales desde PCs Windows y Apple Macs a través de tu red doméstica o VPN.**
 
@@ -34,6 +34,11 @@ Parte del **[Ecosistema de Código Abierto USBAnywhere v3.0+](https://github.com
 > **¿Necesitas el Cliente en su lugar?** Instala **[USBAnywhere](https://github.com/oscarlosu-lab/USBAnywhere)** en el equipo Windows/Linux donde quieras *usar* el dispositivo USB remoto. (Los hosts Linux/Raspberry Pi usan `scripts/install-server.sh` desde ese repositorio; `USBAnywhere-Server` es solo para equipos anfitriones **Windows y macOS**, y `SnakeUSBIP` es la rama de pruebas en migración hacia **USBAnywhere**, el producto final recomendado.)
 
 ---
+
+## 🆕 Novedades en v3.5.7
+
+- 🍎 **Robustez del transporte `IOUSBHost` en macOS**: `TCP_NODELAY` en los sockets USB/IP para menor latencia de entrada, guarda de excepciones Objective-C (`MacObjCGuard`) para que una excepción de IOKit no tumbe el daemon, y gestión de inactividad basada en keepalive que libera el hardware capturado cuando el cliente desaparece de verdad.
+- 🐧 **Mantenimiento del servidor Linux (`usbanywhere-ctl update`)**: Nuevo actualizador en un comando; el instalador ya no hace actualizaciones parciales en Arch/Manjaro (`pacman -Syu`), la unidad systemd se recupera limpiamente al reiniciar y los Steam Controller / dongles Valve (`28de`) se liberan de `hid-steam` antes del bind.
 
 ## 🆕 Novedades en v3.5.6
 
@@ -94,7 +99,7 @@ Parte del **[Ecosistema de Código Abierto USBAnywhere v3.0+](https://github.com
 
 ## 🚀 Inicio Rápido — Servidor Windows
 
-1. Descarga `USBAnywhere-Server_Setup_v3.5.6.exe` o el archivo ZIP portable desde [USBAnywhere Server Releases (v3.5.6)](https://github.com/oscarlosu-lab/USBAnywhere-Server/releases/tag/v3.5.6).
+1. Descarga `USBAnywhere-Server_Setup_v3.5.7.exe` o el archivo ZIP portable desde [USBAnywhere Server Releases (v3.5.7)](https://github.com/oscarlosu-lab/USBAnywhere-Server/releases/tag/v3.5.7).
 2. Inicia `USBAnywhere-Server.exe` normalmente (`asInvoker`, sin pedir UAC al abrir; la elevación se solicita bajo demanda solo al instalar o vincular drivers).
 3. Haz clic en **📤 Compartir** en cualquier periférico (o en **⚡ Compartir Todo**).
 4. Haz clic en la **etiqueta verde con la IP** en la barra superior para copiar la dirección de tu servidor.

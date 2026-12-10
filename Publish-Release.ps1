@@ -2,7 +2,7 @@
 # Automates the release process for USBAnywhere Server v3.2.0
 # (c) 2025-2026 oscarlosu-lab
 
-$version = "3.5.6"
+$version = "3.5.7"
 $repoRoot = $PSScriptRoot
 $projectPath = Join-Path $repoRoot "src\USBAnywhere.Server"
 $releasePath = Join-Path $repoRoot "release"

@@ -1,5 +1,11 @@
 # CHANGELOG - USBAnywhere Server
 
+## [3.5.7] - 2026-12-10
+
+### Added & Fixed
+- **macOS `IOUSBHost` transport hardening**: `TCP_NODELAY` on USB/IP sockets for lower input latency, an Objective-C exception guard (`MacObjCGuard`) so IOKit exceptions no longer take down the daemon, and keepalive-aware idle handling that releases captured hardware when a client really disappears.
+- **Linux server maintenance (`usbanywhere-ctl update`)**: New one-command updater; the installer no longer performs Arch/Manjaro partial upgrades (`pacman -Syu`), the systemd unit recovers cleanly on restart, and Steam Controller / Valve dongles (`28de`) are reset from `hid-steam` before binding.
+
 ## [3.5.6] - 2026-12-08
 
 ### Fixed & Hardened
