@@ -90,3 +90,10 @@ Consulta la [Guía de Solución de Problemas](TROUBLESHOOTING_ES.md) o entra en 
 - **Sincronización tras Suspensión, `[Rev:XXXX]` y Aislamiento WTS**: Re-sincroniza periféricos al reanudar Windows, muestra columna `Rev` en la UI y respeta el aislamiento de sesión WTS.
 - **Lista Blanca de IPs**: Cuando está activa, `DiscoveryResponderService` valida la IP cliente también en las consultas de inventario por TCP `3241`.
 - **API de Control Linux/macOS y MCP (`usbanywhere-ctl`, `usbanywhere-mcp.py`)**: Incluye `pair --json`, `tls-tunnel`, `allowed_ips`, `control_token` HMAC, guardia loopback para `PAIR_CREATE` y avisos `uas`.
+
+## Mantenimiento del Servidor Linux (`v3.5.7`)
+
+- **Actualizar en un comando**: `sudo usbanywhere-ctl update` busca en GitHub una versión más nueva del servidor, verifica el script de instalación y lo aplica tras confirmar `[y/N]` (`--check` solo informa; `--force` reinstala servicios y reglas).
+- **Arch / Manjaro**: El instalador ya no hace actualizaciones parciales (`pacman -Sy`); usa una actualización completa (`pacman -Syu`) para evitar romper librerías del sistema.
+- **systemd**: La unidad del servicio se recupera limpiamente tras reinicios o fallos (`systemctl restart`).
+- **Steam Controller / dongles Valve (`28de`)**: Antes del bind, el servidor libera las interfaces del driver `hid-steam` y reinicia el dispositivo para que salga del *lizard mode* al conectarlo en el cliente.

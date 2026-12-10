@@ -90,3 +90,10 @@ See [Troubleshooting Guide](TROUBLESHOOTING.md) or click **⚙️ Settings → �
 - **Wake-from-Sleep Sync, `[Rev:XXXX]` & WTS Isolation**: Automatically re-synchronizes USB devices after Windows resume, displays hardware `Rev` in the Server UI, and enforces WTS session isolation.
 - **IP Whitelist Hardening**: When an IP whitelist is configured, `DiscoveryResponderService` enforces the allowlist on TCP `3241` inventory requests as well as discovery probes.
 - **Linux/macOS Control API & MCP (`usbanywhere-ctl`, `usbanywhere-mcp.py`)**: Supports `pair --json`, `tls-tunnel`, `allowed_ips`, constant-time HMAC `control_token`, loopback-only `PAIR_CREATE`, and `uas` storage notices.
+
+## Linux Server Maintenance (`v3.5.7`)
+
+- **One-command update**: `sudo usbanywhere-ctl update` checks GitHub for a newer server release, verifies the installer script and applies it after a `[y/N]` confirmation (`--check` only reports; `--force` reinstalls services and rules).
+- **Arch / Manjaro**: The installer no longer performs partial upgrades (`pacman -Sy`); it uses a full upgrade (`pacman -Syu`) so system libraries are never left half-updated.
+- **systemd**: The service unit recovers cleanly after restarts or crashes (`systemctl restart`).
+- **Steam Controller / Valve dongles (`28de`)**: Before binding, the server releases the `hid-steam` driver interfaces and resets the device so it leaves *lizard mode* cleanly when attached on the client.
