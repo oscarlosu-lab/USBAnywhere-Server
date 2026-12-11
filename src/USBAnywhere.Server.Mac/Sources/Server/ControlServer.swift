@@ -133,10 +133,16 @@ public final class ControlServer {
         case "LIST":
             let devices = IOKitDeviceManager.shared.enumerateDevices()
             let lines = devices.map { $0.dynamicInventoryLine }
-            let payload: [String: Any] = [
+            var payload: [String: Any] = [
                 "status": "OK",
                 "devices": lines
             ]
+            // iManufacturer / iProduct from IOKit ("USB Vendor Name" / "USB Product Name"):
+            // a naming fallback for clients. Optional key; older clients ignore it.
+            let names = ControlServer.descriptorNames(devices.map { (busId: $0.busId, manufacturer: $0.manufacturer, product: $0.productName) })
+            if !names.isEmpty {
+                payload["descriptor_names"] = names
+            }
             return encodeJSON(payload)
 
         case "BIND":
@@ -214,5 +220,41 @@ public final class ControlServer {
             return #"{"status": "ERROR", "message": "Serialization failed"}"#
         }
         return str
+    }
+    static let descriptorMaxLength = 126
+
+    /// Removes control characters, collapses whitespace and caps the length.
+    static func sanitizeDescriptor(_ value: String?) -> String {
+        guard let value = value else { return "" }
+        var out = ""
+        var lastSpace = true
+        for scalar in value.unicodeScalars {
+            if CharacterSet.whitespacesAndNewlines.contains(scalar) {
+                if !lastSpace { out.append(" ") }
+                lastSpace = true
+            } else if !CharacterSet.controlCharacters.contains(scalar) && scalar != "\u{FFFD}" {
+                out.unicodeScalars.append(scalar)
+                lastSpace = false
+            }
+        }
+        var text = out.trimmingCharacters(in: .whitespaces)
+        if text.count > descriptorMaxLength {
+            text = String(text.prefix(descriptorMaxLength)).trimmingCharacters(in: .whitespaces)
+        }
+        return text
+    }
+
+    /// busid -> ["manufacturer": ..., "product": ...] for the LIST "descriptor_names" field.
+    static func descriptorNames(_ devices: [(busId: String, manufacturer: String?, product: String?)]) -> [String: [String: String]] {
+        var result: [String: [String: String]] = [:]
+        for device in devices where !device.busId.isEmpty {
+            var entry: [String: String] = [:]
+            let manufacturer = sanitizeDescriptor(device.manufacturer)
+            let product = sanitizeDescriptor(device.product)
+            if !manufacturer.isEmpty { entry["manufacturer"] = manufacturer }
+            if !product.isEmpty { entry["product"] = product }
+            if !entry.isEmpty { result[device.busId] = entry }
+        }
+        return result
     }
 }

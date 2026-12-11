@@ -117,6 +117,57 @@ class TestControlSuite(unittest.TestCase):
             resp_s = json.loads(s_status.sent.decode("utf-8"))
             self.assertEqual(resp_s["status"], "OK")
 
+    def test_collect_descriptor_names_reads_sysfs_strings(self):
+        import tempfile
+        mod = _load_ctl_module()
+        with tempfile.TemporaryDirectory() as td:
+            def write(rel, text):
+                path = os.path.join(td, rel)
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write(text)
+            write("1-1.3/manufacturer", "ACME\x07 Corp\n")
+            write("1-1.3/product", "Gadget   3000\n")
+            write("1-2/product", "X" * 400)
+            write("1-4/idVendor", "1234\n")             # no string descriptors
+            iface = "1-1.3:1.0" if os.name != "nt" else "1-1.3-1.0x"  # ":" is invalid on Windows
+            write(iface + "/product", "interface node")  # interface nodes are skipped
+            write("usb1/product", "xHCI Host Controller") # root hubs are skipped
+            names = mod.collect_descriptor_names(td)
+        self.assertEqual(names["1-1.3"], {"manufacturer": "ACME Corp", "product": "Gadget 3000"})
+        self.assertEqual(len(names["1-2"]["product"]), 126)
+        self.assertNotIn("manufacturer", names["1-2"])
+        self.assertNotIn("1-4", names)
+        self.assertNotIn(iface, names)
+        self.assertNotIn("usb1", names)
+        self.assertEqual(mod.collect_descriptor_names(os.path.join(td, "missing")), {})
+
+    def test_list_reply_adds_descriptor_names_without_changing_devices(self):
+        mod = _load_ctl_module()
+        class FakeSock:
+            def __init__(self, payload):
+                self._payload = payload
+                self.sent = bytearray()
+            def settimeout(self, t): pass
+            def recv(self, n):
+                d = self._payload[:n]
+                self._payload = self._payload[n:]
+                return d
+            def sendall(self, d): self.sent.extend(d)
+            def close(self): pass
+        legacy_line = "  1-1.3    : ACME Corp Gadget 3000 (5555:0001)"
+        with mock.patch.object(mod, "load_policy", return_value={"allow_all_ips": True, "control_token": ""}), \
+             mock.patch.object(mod, "list_devices", return_value=[legacy_line]), \
+             mock.patch.object(mod, "IS_LINUX", True), \
+             mock.patch.object(mod, "collect_descriptor_names",
+                               return_value={"1-1.3": {"manufacturer": "ACME Corp", "product": "Gadget 3000"}}):
+            sock = FakeSock(b"LIST\n")
+            mod.handle_control_client(sock, ("127.0.0.1", 12345))
+        resp = json.loads(sock.sent.decode("utf-8"))
+        self.assertEqual(resp["status"], "OK")
+        self.assertEqual(resp["devices"], [legacy_line])  # legacy clients keep parsing this
+        self.assertEqual(resp["descriptor_names"]["1-1.3"]["product"], "Gadget 3000")
+
     def test_mcp_stdout_isolation_on_share(self):
         import io, contextlib, importlib.util
         mcp_path = os.path.join(os.path.dirname(__file__), "..", "scripts", "usbanywhere-mcp.py")

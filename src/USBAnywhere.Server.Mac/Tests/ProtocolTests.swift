@@ -8,6 +8,18 @@ import XCTest
 @testable import USBAnywhereServerMac
 
 final class ProtocolTests: XCTestCase {
+
+    func testDescriptorNamesForListReply() {
+        let names = ControlServer.descriptorNames([
+            ("1-1", "ACME\u{07} Corp", "  Gadget\r\n\t3000 "),
+            ("1-2", nil, nil),
+            ("1-3", "", String(repeating: "X", count: 400))
+        ])
+        XCTAssertEqual(names["1-1"], ["manufacturer": "ACME Corp", "product": "Gadget 3000"])
+        XCTAssertNil(names["1-2"])
+        XCTAssertNil(names["1-3"]?["manufacturer"])
+        XCTAssertEqual(names["1-3"]?["product"]?.count, ControlServer.descriptorMaxLength)
+    }
     
     func testByteBufferIntegerRoundtrip() {
         let buf = ByteBuffer()

@@ -304,6 +304,7 @@ public class DiscoveryResponderService : IDisposable
                 if (cmd == "LIST")
                 {
                     var lines = new List<string>();
+                    Dictionary<string, Dictionary<string, string>>? descriptorNames = null;
                     if (_usbipdService != null)
                     {
                         var devs = await _usbipdService.GetDevicesAsync();
@@ -313,8 +314,16 @@ public class DiscoveryResponderService : IDisposable
                             var revTag = string.IsNullOrEmpty(d.Revision) ? "" : $" [Rev:{d.Revision}]";
                             lines.Add($"{d.BusId} : {d.DisplayName} {tag} ({d.VidPid.ToLowerInvariant()}){revTag}");
                         }
+                        // iProduct reported by each device: a naming fallback for clients when the
+                        // VID:PID is not in usb.ids. Optional key; older clients ignore it.
+                        descriptorNames = UsbDescriptorNames.Build(
+                            devs.Select(d => (d.BusId, d.VidPid)),
+                            UsbDescriptorNames.ReadBusReportedProducts());
                     }
-                    await WriteJsonAsync(stream, new { status = "OK", devices = lines }, cts.Token);
+                    if (descriptorNames is { Count: > 0 })
+                        await WriteJsonAsync(stream, new { status = "OK", devices = lines, descriptor_names = descriptorNames }, cts.Token);
+                    else
+                        await WriteJsonAsync(stream, new { status = "OK", devices = lines }, cts.Token);
                 }
                 else if (cmd == "BIND" && !string.IsNullOrEmpty(arg))
                 {
