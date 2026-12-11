@@ -63,7 +63,7 @@ public class LocalizationServiceTests
     [Fact]
     public void LocalizationService_FallbackToEnglish()
     {
-        var fallback = _loc.GetText("btn_share", "fr");
+        var fallback = _loc.GetText("btn_share", "xx");
         Assert.Equal("📤 Share", fallback);
     }
 

@@ -71,7 +71,7 @@ public partial class MainWindow : Window
         _discoveryService.Start();
         _localization = new LocalizationService();
 
-        _currentLanguage = SettingsService.Current.Language ?? LocalizationService.DetectSystemLanguage();
+        _currentLanguage = LocalizationService.DetectSystemLanguage();
         _currentTheme = SettingsService.Current.Theme ?? "dark";
 
         InitializeNotifyIcon();
@@ -913,7 +913,7 @@ public partial class MainWindow : Window
 
     private void BtnLanguage_Click(object sender, RoutedEventArgs e)
     {
-        _currentLanguage = _currentLanguage == "es" ? "en" : "es";
+        _currentLanguage = LocalizationService.ToggleLanguage(_currentLanguage);
         SettingsService.Current.Language = _currentLanguage;
         SettingsService.Save();
 
@@ -956,7 +956,8 @@ public partial class MainWindow : Window
         btnTray.ToolTip = _localization.GetText("tip_tray_btn", _currentLanguage);
 
         btnClient.Content = _localization.GetText("btn_client", _currentLanguage);
-        btnLanguage.Content = _currentLanguage == "es" ? "🌐 ES" : "🌐 EN";
+        FlowDirection = LocalizationService.GetFlowDirection(_currentLanguage);
+        btnLanguage.Content = LocalizationService.GetLanguageBadge(_currentLanguage);
         btnTheme.Content = ThemeService.GetThemeIcon(_currentTheme);
         btnUpdate.Content = "⬆️";
         btnSettings.Content = "⚙️";

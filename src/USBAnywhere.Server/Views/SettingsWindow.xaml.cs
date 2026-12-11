@@ -21,7 +21,8 @@ public partial class SettingsWindow : Window
     {
         InitializeComponent();
         _localization = new LocalizationService();
-        _currentLanguage = SettingsService.Current.Language ?? LocalizationService.DetectSystemLanguage();
+        _currentLanguage = LocalizationService.DetectSystemLanguage();
+        FlowDirection = LocalizationService.GetFlowDirection(_currentLanguage);
 
         ApplyLocalization();
         LoadSettings();

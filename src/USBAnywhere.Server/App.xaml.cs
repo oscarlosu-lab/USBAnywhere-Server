@@ -33,9 +33,7 @@ public partial class App : System.Windows.Application
             if (!e.Args.Any(a => a.Equals("--minimized", StringComparison.OrdinalIgnoreCase)))
             {
                 string sysLang = LocalizationService.DetectSystemLanguage();
-                string singleInstanceMsg = sysLang == "es"
-                    ? "USBAnywhere Server ya se encuentra en ejecución."
-                    : "USBAnywhere Server is already running.";
+                string singleInstanceMsg = new LocalizationService().GetText("app_already_running", sysLang);
                 System.Windows.MessageBox.Show(
                     singleInstanceMsg,
                     "USBAnywhere Server",
@@ -81,10 +79,9 @@ public partial class App : System.Windows.Application
         LogService.Exception(e.Exception, "UI Thread");
 
         string sysLang = LocalizationService.DetectSystemLanguage();
-        string title = sysLang == "es" ? "Error en USBAnywhere Server" : "USBAnywhere Server Error";
-        string msg = sysLang == "es"
-            ? $"Ocurrió un error inesperado:\n\n{e.Exception.Message}\n\nEl error ha sido registrado en el log."
-            : $"An unexpected error occurred:\n\n{e.Exception.Message}\n\nThe error has been logged.";
+        var loc = new LocalizationService();
+        string title = loc.GetText("ui_error_title", sysLang);
+        string msg = loc.GetText("app_unexpected_error", sysLang, e.Exception.Message);
 
         System.Windows.MessageBox.Show(
             msg,

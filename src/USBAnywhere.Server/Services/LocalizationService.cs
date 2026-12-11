@@ -1,10 +1,17 @@
 namespace USBAnywhere.Server.Services;
 
 /// <summary>
-/// Localization service - Comprehensive bilingual translation dictionaries (ES/EN) for USBAnywhere Server v3.2.0
+/// Localization service - translation dictionaries for the 15 supported UI languages.
+/// ES/EN live here; the remaining languages are in LocalizationService.Languages.cs.
 /// </summary>
-public class LocalizationService
+public partial class LocalizationService
 {
+    /// <summary>UI languages supported by the app (BCP-47 codes).</summary>
+    public static readonly string[] SupportedLanguages =
+    {
+        "es", "en", "zh-CN", "ja", "ko", "de", "fr", "pt", "hi", "ar", "ru", "it", "id", "tr", "pl"
+    };
+
     private readonly Dictionary<string, Dictionary<string, string>> _translations;
 
     public LocalizationService()
@@ -209,6 +216,12 @@ public class LocalizationService
                 ["diag_quick_export_footer"] = "¿Quieres exportar el paquete completo (.zip) con logs ahora?",
 
                 // App Startup
+                // UI language rollout (15 languages)
+                ["ui_error_title"] = "Error en USBAnywhere Server",
+                ["ui_status_not_shared"] = "No compartido",
+                ["ui_status_shared"] = "Compartido",
+                ["ui_status_shared_forced"] = "Compartido (forzado)",
+                ["ui_status_attached"] = "Conectado (Cliente)",
                 ["app_already_running"] = "USBAnywhere Server ya se encuentra en ejecución.",
                 ["app_unexpected_error"] = "Ocurrió un error inesperado:\n\n{0}\n\nEl error ha sido registrado."
             },
@@ -411,11 +424,71 @@ public class LocalizationService
                 ["diag_quick_export_footer"] = "Would you like to export the full diagnostic bundle (.zip) with logs now?",
 
                 // App Startup
+                // UI language rollout (15 languages)
+                ["ui_error_title"] = "USBAnywhere Server Error",
+                ["ui_status_not_shared"] = "Not shared",
+                ["ui_status_shared"] = "Shared",
+                ["ui_status_shared_forced"] = "Shared (forced)",
+                ["ui_status_attached"] = "Attached (Client)",
                 ["app_already_running"] = "USBAnywhere Server is already running.",
                 ["app_unexpected_error"] = "An unexpected error occurred:\n\n{0}\n\nThe error has been logged."
             }
         };
+
+        AddExtraLanguages(_translations);
     }
+
+    /// <summary>
+    /// Maps any culture name (e.g. "pt-BR", "zh_Hans", "AR") to a supported language code, or "" if unsupported.
+    /// </summary>
+    public static string NormalizeLanguage(string? language)
+    {
+        if (string.IsNullOrWhiteSpace(language)) return string.Empty;
+        string lang = language.Trim().Replace('_', '-');
+        foreach (var supported in SupportedLanguages)
+        {
+            if (string.Equals(supported, lang, StringComparison.OrdinalIgnoreCase)) return supported;
+        }
+        string primary = lang.Split('-')[0].ToLowerInvariant();
+        if (primary == "zh") return "zh-CN";
+        if (primary == "in") return "id"; // legacy ISO code for Indonesian
+        foreach (var supported in SupportedLanguages)
+        {
+            if (supported == primary) return supported;
+        }
+        return string.Empty;
+    }
+
+    /// <summary>Operating system UI language mapped to a supported language (English if unsupported).</summary>
+    public static string GetSystemLanguage()
+    {
+        string lang = NormalizeLanguage(System.Globalization.CultureInfo.CurrentUICulture.Name);
+        return lang.Length > 0 ? lang : "en";
+    }
+
+    /// <summary>Saved language if supported, otherwise the system language.</summary>
+    public static string ResolveLanguage(string? saved)
+    {
+        string lang = NormalizeLanguage(saved);
+        return lang.Length > 0 ? lang : GetSystemLanguage();
+    }
+
+    /// <summary>Language button: switches between English and the system language.</summary>
+    public static string ToggleLanguage(string current) =>
+        current == "en" ? GetSystemLanguage() : "en";
+
+    public static bool IsRightToLeft(string language) =>
+        string.Equals(language, "ar", StringComparison.OrdinalIgnoreCase);
+
+    public static System.Windows.FlowDirection GetFlowDirection(string language) =>
+        IsRightToLeft(language) ? System.Windows.FlowDirection.RightToLeft : System.Windows.FlowDirection.LeftToRight;
+
+    public static string GetLanguageBadge(string language) =>
+        "🌐 " + (string.IsNullOrEmpty(language) ? "EN" : language.Split('-')[0].ToUpperInvariant());
+
+    /// <summary>Translation table of one language (null if unsupported). Used by coverage tests.</summary>
+    public IReadOnlyDictionary<string, string>? GetLanguageTable(string language) =>
+        _translations.TryGetValue(language, out var dict) ? dict : null;
 
     public string GetText(string key, string language = "en")
     {
@@ -444,13 +517,6 @@ public class LocalizationService
     public string GetFormattedText(string key, string language, params object[] args) =>
         GetText(key, language, args);
 
-    public static string DetectSystemLanguage()
-    {
-        var saved = SettingsService.Current.Language;
-        if (!string.IsNullOrEmpty(saved) && (saved == "es" || saved == "en"))
-            return saved;
-
-        var systemLang = System.Globalization.CultureInfo.CurrentCulture.TwoLetterISOLanguageName;
-        return systemLang == "es" ? "es" : "en";
-    }
+    /// <summary>Saved language if supported, otherwise the operating system UI language.</summary>
+    public static string DetectSystemLanguage() => ResolveLanguage(SettingsService.Current.Language);
 }

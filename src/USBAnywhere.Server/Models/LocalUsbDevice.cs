@@ -177,18 +177,20 @@ public class LocalUsbDevice : INotifyPropertyChanged
     public string LocalizedTypeName => Services.DeviceIconHelper.GetLocalizedTypeName(VendorId, ProductId, Description, _currentLanguage);
     public string DisplayName => $"{Icon} {Name}";
 
-    public string ShareButtonText => _currentLanguage == "es" ? "📤 Compartir" : "📤 Share";
-    public string StopButtonText => _currentLanguage == "es" ? "🚫 Detener" : "🚫 Stop";
+    private static readonly Services.LocalizationService s_localization = new();
+
+    public string ShareButtonText => s_localization.GetText("btn_share", _currentLanguage);
+    public string StopButtonText => s_localization.GetText("btn_stop", _currentLanguage);
 
     public string LocalizedStatus
     {
         get
         {
-            if (_currentLanguage != "es") return Status;
-            if (Status.StartsWith("Not shared", StringComparison.OrdinalIgnoreCase)) return "No compartido";
-            if (Status.Equals("Shared", StringComparison.OrdinalIgnoreCase)) return "Compartido";
-            if (Status.Contains("forced", StringComparison.OrdinalIgnoreCase)) return "Compartido (forzado)";
-            if (Status.StartsWith("Attached", StringComparison.OrdinalIgnoreCase)) return "Conectado (Cliente)";
+            if (_currentLanguage == "en") return Status;
+            if (Status.StartsWith("Not shared", StringComparison.OrdinalIgnoreCase)) return s_localization.GetText("ui_status_not_shared", _currentLanguage);
+            if (Status.Equals("Shared", StringComparison.OrdinalIgnoreCase)) return s_localization.GetText("ui_status_shared", _currentLanguage);
+            if (Status.Contains("forced", StringComparison.OrdinalIgnoreCase)) return s_localization.GetText("ui_status_shared_forced", _currentLanguage);
+            if (Status.StartsWith("Attached", StringComparison.OrdinalIgnoreCase)) return s_localization.GetText("ui_status_attached", _currentLanguage);
             return Status;
         }
     }
