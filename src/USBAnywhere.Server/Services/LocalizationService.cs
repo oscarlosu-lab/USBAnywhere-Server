@@ -22,10 +22,10 @@ public partial class LocalizationService
             {
                 // Window & Header
                 ["title"] = "USBAnywhere Server",
-                ["subtitle"] = "Servidor USB/IP para Windows — Ecosistema USBAnywhere v3.2",
+                ["subtitle"] = "Servidor USB/IP para Windows — Ecosistema USBAnywhere",
                 ["tip_ip_badge"] = "Haz clic para copiar la IP del servidor para el cliente USBAnywhere",
                 ["tip_client_btn"] = "Abrir Cliente USBAnywhere o copiar IP del servidor",
-                ["tip_lang_btn"] = "Cambiar idioma (ES/EN)",
+                ["tip_lang_btn"] = "Cambiar idioma: inglés ↔ idioma del sistema",
                 ["tip_theme_btn"] = "Cambiar tema (Oscuro/Claro)",
                 ["tip_update_btn"] = "Buscar actualizaciones",
                 ["tip_settings_btn"] = "Configuración",
@@ -230,10 +230,10 @@ public partial class LocalizationService
             {
                 // Window & Header
                 ["title"] = "USBAnywhere Server",
-                ["subtitle"] = "Windows USB/IP Server — USBAnywhere v3.2 Ecosystem",
+                ["subtitle"] = "Windows USB/IP Server — USBAnywhere Ecosystem",
                 ["tip_ip_badge"] = "Click to copy Server IP for USBAnywhere Client",
                 ["tip_client_btn"] = "Open USBAnywhere Client or copy Server IP",
-                ["tip_lang_btn"] = "Switch language (ES/EN)",
+                ["tip_lang_btn"] = "Switch language: English ↔ system language",
                 ["tip_theme_btn"] = "Switch theme (Dark/Light)",
                 ["tip_update_btn"] = "Check for Updates",
                 ["tip_settings_btn"] = "Settings",

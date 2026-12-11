@@ -11,10 +11,10 @@ public partial class LocalizationService
         translations["zh-CN"] = new Dictionary<string, string>
         {
             ["title"] = "USBAnywhere 服务器",
-            ["subtitle"] = "Windows USB/IP 服务器 — USBAnywhere v3.2 生态系统",
+            ["subtitle"] = "Windows USB/IP 服务器 — USBAnywhere 生态系统",
             ["tip_ip_badge"] = "点击复制服务器 IP，用于 USBAnywhere 客户端",
             ["tip_client_btn"] = "打开 USBAnywhere 客户端或复制服务器 IP",
-            ["tip_lang_btn"] = "切换语言 (ES/EN)",
+            ["tip_lang_btn"] = "切换语言：英语 ↔ 系统语言",
             ["tip_theme_btn"] = "切换主题（深色/浅色）",
             ["tip_update_btn"] = "检查更新",
             ["tip_settings_btn"] = "设置",
@@ -190,10 +190,10 @@ public partial class LocalizationService
         translations["ja"] = new Dictionary<string, string>
         {
             ["title"] = "USBAnywhere サーバー",
-            ["subtitle"] = "Windows USB/IP サーバー — USBAnywhere v3.2 エコシステム",
+            ["subtitle"] = "Windows USB/IP サーバー — USBAnywhere エコシステム",
             ["tip_ip_badge"] = "クリックして USBAnywhere クライアント用のサーバー IP をコピー",
             ["tip_client_btn"] = "USBAnywhere クライアントを開く、またはサーバー IP をコピー",
-            ["tip_lang_btn"] = "言語を切り替え (ES/EN)",
+            ["tip_lang_btn"] = "言語を切り替え：英語 ↔ システム言語",
             ["tip_theme_btn"] = "テーマを切り替え (ダーク/ライト)",
             ["tip_update_btn"] = "更新を確認",
             ["tip_settings_btn"] = "設定",
@@ -369,10 +369,10 @@ public partial class LocalizationService
         translations["ko"] = new Dictionary<string, string>
         {
             ["title"] = "USBAnywhere 서버",
-            ["subtitle"] = "Windows USB/IP 서버 — USBAnywhere v3.2 에코시스템",
+            ["subtitle"] = "Windows USB/IP 서버 — USBAnywhere 에코시스템",
             ["tip_ip_badge"] = "클릭하여 USBAnywhere 클라이언트용 서버 IP 복사",
             ["tip_client_btn"] = "USBAnywhere 클라이언트를 열거나 서버 IP 복사",
-            ["tip_lang_btn"] = "언어 전환 (ES/EN)",
+            ["tip_lang_btn"] = "언어 전환: 영어 ↔ 시스템 언어",
             ["tip_theme_btn"] = "테마 전환 (다크/라이트)",
             ["tip_update_btn"] = "업데이트 확인",
             ["tip_settings_btn"] = "설정",
@@ -548,10 +548,10 @@ public partial class LocalizationService
         translations["de"] = new Dictionary<string, string>
         {
             ["title"] = "USBAnywhere Server",
-            ["subtitle"] = "Windows-USB/IP-Server — USBAnywhere-v3.2-Ökosystem",
+            ["subtitle"] = "Windows-USB/IP-Server — USBAnywhere-Ökosystem",
             ["tip_ip_badge"] = "Klicken, um die Server-IP für den USBAnywhere-Client zu kopieren",
             ["tip_client_btn"] = "USBAnywhere-Client öffnen oder Server-IP kopieren",
-            ["tip_lang_btn"] = "Sprache wechseln (ES/EN)",
+            ["tip_lang_btn"] = "Sprache wechseln: Englisch ↔ Systemsprache",
             ["tip_theme_btn"] = "Design wechseln (Dunkel/Hell)",
             ["tip_update_btn"] = "Nach Updates suchen",
             ["tip_settings_btn"] = "Einstellungen",
@@ -727,10 +727,10 @@ public partial class LocalizationService
         translations["fr"] = new Dictionary<string, string>
         {
             ["title"] = "Serveur USBAnywhere",
-            ["subtitle"] = "Serveur USB/IP pour Windows — Écosystème USBAnywhere v3.2",
+            ["subtitle"] = "Serveur USB/IP pour Windows — Écosystème USBAnywhere",
             ["tip_ip_badge"] = "Cliquez pour copier l'IP du serveur pour le client USBAnywhere",
             ["tip_client_btn"] = "Ouvrir le client USBAnywhere ou copier l'IP du serveur",
-            ["tip_lang_btn"] = "Changer de langue (ES/EN)",
+            ["tip_lang_btn"] = "Changer de langue : anglais ↔ langue du système",
             ["tip_theme_btn"] = "Changer de thème (sombre/clair)",
             ["tip_update_btn"] = "Rechercher des mises à jour",
             ["tip_settings_btn"] = "Paramètres",
@@ -906,10 +906,10 @@ public partial class LocalizationService
         translations["pt"] = new Dictionary<string, string>
         {
             ["title"] = "USBAnywhere Server",
-            ["subtitle"] = "Servidor USB/IP para Windows — Ecossistema USBAnywhere v3.2",
+            ["subtitle"] = "Servidor USB/IP para Windows — Ecossistema USBAnywhere",
             ["tip_ip_badge"] = "Clique para copiar o IP do servidor para o USBAnywhere Client",
             ["tip_client_btn"] = "Abrir o USBAnywhere Client ou copiar o IP do servidor",
-            ["tip_lang_btn"] = "Alterar idioma (PT/EN)",
+            ["tip_lang_btn"] = "Alternar idioma: inglês ↔ idioma do sistema",
             ["tip_theme_btn"] = "Alterar tema (Escuro/Claro)",
             ["tip_update_btn"] = "Verificar atualizações",
             ["tip_settings_btn"] = "Configurações",
@@ -1085,10 +1085,10 @@ public partial class LocalizationService
         translations["hi"] = new Dictionary<string, string>
         {
             ["title"] = "USBAnywhere सर्वर",
-            ["subtitle"] = "Windows USB/IP सर्वर — USBAnywhere v3.2 इकोसिस्टम",
+            ["subtitle"] = "Windows USB/IP सर्वर — USBAnywhere इकोसिस्टम",
             ["tip_ip_badge"] = "USBAnywhere क्लाइंट के लिए सर्वर IP कॉपी करने हेतु क्लिक करें",
             ["tip_client_btn"] = "USBAnywhere क्लाइंट खोलें या सर्वर IP कॉपी करें",
-            ["tip_lang_btn"] = "भाषा बदलें (ES/EN)",
+            ["tip_lang_btn"] = "भाषा बदलें: अंग्रेज़ी ↔ सिस्टम भाषा",
             ["tip_theme_btn"] = "थीम बदलें (डार्क/लाइट)",
             ["tip_update_btn"] = "अपडेट जांचें",
             ["tip_settings_btn"] = "सेटिंग्स",
@@ -1264,10 +1264,10 @@ public partial class LocalizationService
         translations["ar"] = new Dictionary<string, string>
         {
             ["title"] = "خادم USBAnywhere",
-            ["subtitle"] = "خادم USB/IP لنظام Windows — منظومة USBAnywhere v3.2",
+            ["subtitle"] = "خادم USB/IP لنظام Windows — منظومة USBAnywhere",
             ["tip_ip_badge"] = "انقر لنسخ IP الخادم لاستخدامه في عميل USBAnywhere",
             ["tip_client_btn"] = "فتح عميل USBAnywhere أو نسخ IP الخادم",
-            ["tip_lang_btn"] = "تبديل اللغة (ES/EN)",
+            ["tip_lang_btn"] = "تبديل اللغة: الإنجليزية ↔ لغة النظام",
             ["tip_theme_btn"] = "تبديل السمة (داكن/فاتح)",
             ["tip_update_btn"] = "التحقق من التحديثات",
             ["tip_settings_btn"] = "الإعدادات",
@@ -1443,10 +1443,10 @@ public partial class LocalizationService
         translations["ru"] = new Dictionary<string, string>
         {
             ["title"] = "Сервер USBAnywhere",
-            ["subtitle"] = "Windows-сервер USB/IP — экосистема USBAnywhere v3.2",
+            ["subtitle"] = "Windows-сервер USB/IP — экосистема USBAnywhere",
             ["tip_ip_badge"] = "Нажмите, чтобы скопировать IP сервера для клиента USBAnywhere",
             ["tip_client_btn"] = "Открыть клиент USBAnywhere или скопировать IP сервера",
-            ["tip_lang_btn"] = "Сменить язык (ES/EN)",
+            ["tip_lang_btn"] = "Сменить язык: английский ↔ язык системы",
             ["tip_theme_btn"] = "Сменить тему (тёмная/светлая)",
             ["tip_update_btn"] = "Проверить обновления",
             ["tip_settings_btn"] = "Параметры",
@@ -1622,10 +1622,10 @@ public partial class LocalizationService
         translations["it"] = new Dictionary<string, string>
         {
             ["title"] = "Server USBAnywhere",
-            ["subtitle"] = "Server USB/IP per Windows — Ecosistema USBAnywhere v3.2",
+            ["subtitle"] = "Server USB/IP per Windows — Ecosistema USBAnywhere",
             ["tip_ip_badge"] = "Clicca per copiare l'IP del server per il client USBAnywhere",
             ["tip_client_btn"] = "Apri il client USBAnywhere o copia l'IP del server",
-            ["tip_lang_btn"] = "Cambia lingua (ES/EN)",
+            ["tip_lang_btn"] = "Cambia lingua: inglese ↔ lingua di sistema",
             ["tip_theme_btn"] = "Cambia tema (scuro/chiaro)",
             ["tip_update_btn"] = "Controlla aggiornamenti",
             ["tip_settings_btn"] = "Impostazioni",
@@ -1801,10 +1801,10 @@ public partial class LocalizationService
         translations["id"] = new Dictionary<string, string>
         {
             ["title"] = "USBAnywhere Server",
-            ["subtitle"] = "Server USB/IP untuk Windows — Ekosistem USBAnywhere v3.2",
+            ["subtitle"] = "Server USB/IP untuk Windows — Ekosistem USBAnywhere",
             ["tip_ip_badge"] = "Klik untuk menyalin IP Server untuk USBAnywhere Client",
             ["tip_client_btn"] = "Buka USBAnywhere Client atau salin IP Server",
-            ["tip_lang_btn"] = "Ganti bahasa (ID/EN)",
+            ["tip_lang_btn"] = "Ganti bahasa: Inggris ↔ bahasa sistem",
             ["tip_theme_btn"] = "Ganti tema (Gelap/Terang)",
             ["tip_update_btn"] = "Periksa pembaruan",
             ["tip_settings_btn"] = "Pengaturan",
@@ -1980,10 +1980,10 @@ public partial class LocalizationService
         translations["tr"] = new Dictionary<string, string>
         {
             ["title"] = "USBAnywhere Sunucusu",
-            ["subtitle"] = "Windows USB/IP Sunucusu — USBAnywhere v3.2 Ekosistemi",
+            ["subtitle"] = "Windows USB/IP Sunucusu — USBAnywhere Ekosistemi",
             ["tip_ip_badge"] = "USBAnywhere İstemcisi için Sunucu IP'sini kopyalamak üzere tıklayın",
             ["tip_client_btn"] = "USBAnywhere İstemcisini aç veya Sunucu IP'sini kopyala",
-            ["tip_lang_btn"] = "Dili değiştir (ES/EN)",
+            ["tip_lang_btn"] = "Dili değiştir: İngilizce ↔ sistem dili",
             ["tip_theme_btn"] = "Temayı değiştir (Koyu/Açık)",
             ["tip_update_btn"] = "Güncellemeleri Denetle",
             ["tip_settings_btn"] = "Ayarlar",
@@ -2159,10 +2159,10 @@ public partial class LocalizationService
         translations["pl"] = new Dictionary<string, string>
         {
             ["title"] = "Serwer USBAnywhere",
-            ["subtitle"] = "Serwer USB/IP dla Windows — ekosystem USBAnywhere v3.2",
+            ["subtitle"] = "Serwer USB/IP dla Windows — ekosystem USBAnywhere",
             ["tip_ip_badge"] = "Kliknij, aby skopiować IP serwera dla klienta USBAnywhere",
             ["tip_client_btn"] = "Otwórz klienta USBAnywhere lub skopiuj IP serwera",
-            ["tip_lang_btn"] = "Zmień język (ES/EN)",
+            ["tip_lang_btn"] = "Zmień język: angielski ↔ język systemu",
             ["tip_theme_btn"] = "Zmień motyw (ciemny/jasny)",
             ["tip_update_btn"] = "Sprawdź aktualizacje",
             ["tip_settings_btn"] = "Ustawienia",
