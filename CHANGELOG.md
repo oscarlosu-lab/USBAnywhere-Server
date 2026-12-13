@@ -1,5 +1,12 @@
 # CHANGELOG - USBAnywhere Server
 
+## [3.5.8-rc.1] - 2026-12-13
+
+### Added & Fixed
+- **Interface in 15 languages**: English, Spanish, Simplified Chinese, Japanese, Korean, German, French, Portuguese, Hindi, Arabic (right-to-left), Russian, Italian, Indonesian, Turkish and Polish, detected from the system language, with a one-click English ↔ System toggle.
+- **Better device names**: an extra USB ID database plus a fallback to the device's own descriptor strings when a VID:PID is unknown.
+- **Hardening**: test subprocess calls have timeouts; Spanish security policy (SECURITY_ES.md).
+
 ## [3.5.7] - 2026-12-10
 
 ### Added & Fixed
