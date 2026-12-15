@@ -37,7 +37,7 @@
 ### Steps
 
 1. Download the latest release from [GitHub Releases](https://github.com/oscarlosu-lab/USBAnywhere-Server/releases/latest)
-2. Run `USBAnywhere-Server_Setup_v3.5.7.exe` or extract `USBAnywhere-Server-v3.5.7-x64-Portable.zip`
+2. Run `USBAnywhere-Server_Setup_v3.5.8.exe` or extract `USBAnywhere-Server-v3.5.8-x64-Portable.zip`
 
 ---
 
@@ -91,7 +91,7 @@ See [Troubleshooting Guide](TROUBLESHOOTING.md) or click **⚙️ Settings → �
 - **IP Whitelist Hardening**: When an IP whitelist is configured, `DiscoveryResponderService` enforces the allowlist on TCP `3241` inventory requests as well as discovery probes.
 - **Linux/macOS Control API & MCP (`usbanywhere-ctl`, `usbanywhere-mcp.py`)**: Supports `pair --json`, `tls-tunnel`, `allowed_ips`, constant-time HMAC `control_token`, loopback-only `PAIR_CREATE`, and `uas` storage notices.
 
-## Linux Server Maintenance (`v3.5.7`)
+## Linux Server Maintenance (`v3.5.8`)
 
 - **One-command update**: `sudo usbanywhere-ctl update` checks GitHub for a newer server release, verifies the installer script and applies it after a `[y/N]` confirmation (`--check` only reports; `--force` reinstalls services and rules).
 - **Arch / Manjaro**: The installer no longer performs partial upgrades (`pacman -Sy`); it uses a full upgrade (`pacman -Syu`) so system libraries are never left half-updated.

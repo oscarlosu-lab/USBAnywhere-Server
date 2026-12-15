@@ -6,7 +6,7 @@
 
 | Version | Supported | Status |
 | --- | --- | --- |
-| 3.5.7 | Yes | Latest Stable Release |
+| 3.5.8 | Yes | Latest Stable Release |
 | 3.4.x | Yes | Active Stable |
 | < 3.4 | No | Unsupported |
 
