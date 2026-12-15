@@ -16,3 +16,6 @@ updates:
       nuget-dependencies:
         patterns:
           - "*"
+    ignore:
+      - dependency-name: "System.Management"
+        versions: [">= 11.0.0"]
