@@ -1,5 +1,12 @@
 # CHANGELOG - USBAnywhere Server
 
+## [3.6.0] - 2026-12-16
+
+### Added & Hardened
+- **macOS `IOUSBHost` & Diagnostics Parity**: Added `bInterval`-aware endpoint polling, synchronous abort and 30s drain on disconnect, stale session takeover (`ActiveSessionRegistry`), and anonymous `hardware_fingerprint.json` in `DiagnosticsExporter` bundles.
+- **Linux Driver & Serial Guard**: Added `no_prebind_reset` serial guard, sysfs serial inspection, anonymous hardware fingerprint export in `usbanywhere-ctl`, and automatic Linux driver restoration on unbind.
+- **macOS 15-Language i18n & Security**: Added 15-language localization with RTL support, TCP `3241` control rate limiting, firewall cleanup, and bumped `System.Management` to `10.0.16`.
+
 ## [3.5.8] - 2026-12-15
 
 ### Added & Fixed

@@ -64,6 +64,57 @@ public enum DiagnosticsExporter {
         return lines.joined(separator: "\n")
     }
 
+    private struct HardwareFingerprintDevice: Codable {
+        let vid_pid: String
+        let bcd_device: String
+        let usb_class: String
+        let is_bound: Bool
+        let is_claimed: Bool
+        let has_serial: Bool
+        let is_steam: Bool
+        let interface_count: Int
+    }
+
+    private struct HardwareFingerprint: Codable {
+        let schema_version: Int
+        let version: String
+        let os_platform: String
+        let os: String
+        let devices: [HardwareFingerprintDevice]
+    }
+
+    public static func buildHardwareFingerprintJSON(
+        version: String,
+        devices: [USBDeviceInfo]
+    ) -> String {
+        let mapped = devices.map { dev in
+            HardwareFingerprintDevice(
+                vid_pid: dev.vidPidString,
+                bcd_device: String(format: "%04x", dev.bcdDevice),
+                usb_class: String(format: "%02x", dev.bDeviceClass),
+                is_bound: dev.isBound,
+                is_claimed: dev.isClaimed,
+                has_serial: !(dev.serialNumber ?? "").isEmpty,
+                is_steam: dev.idVendor == 0x28DE,
+                interface_count: dev.interfaces.count
+            )
+        }
+        let payload = HardwareFingerprint(
+            schema_version: 1,
+            version: version,
+            os_platform: "macos",
+            os: ProcessInfo.processInfo.operatingSystemVersionString,
+            devices: mapped
+        )
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        if let data = try? encoder.encode(payload),
+           let json = String(data: data, encoding: .utf8) {
+            return json
+        }
+        return "{}"
+    }
+
     @discardableResult
     public static func exportBundle(
         to outputURL: URL? = nil,
@@ -107,6 +158,8 @@ public enum DiagnosticsExporter {
         try report.write(to: staging.appendingPathComponent("summary.txt"), atomically: true, encoding: .utf8)
         let uiText = recentLogs.map(redactLine).joined(separator: "\n")
         try uiText.write(to: staging.appendingPathComponent("ui_activity.log"), atomically: true, encoding: .utf8)
+        let fingerprintJSON = buildHardwareFingerprintJSON(version: version, devices: devices)
+        try fingerprintJSON.write(to: staging.appendingPathComponent("hardware_fingerprint.json"), atomically: true, encoding: .utf8)
 
         let dittoPath = "/usr/bin/ditto"
         if fm.isExecutableFile(atPath: dittoPath) {

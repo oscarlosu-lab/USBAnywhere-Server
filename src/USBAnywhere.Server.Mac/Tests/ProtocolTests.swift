@@ -589,4 +589,50 @@ final class ProtocolTests: XCTestCase {
         limiter.recordAuthSuccess(clientIP: remote)
         XCTAssertFalse(limiter.isLockedOut(clientIP: remote, now: 250.0))
     }
+    func testHardwareFingerprintJSONIsAnonymousAndAccurate() throws {
+        let dev = USBDeviceInfo(
+            busId: "1-9",
+            path: "/dev/bus/usb/001/009",
+            busNum: 1,
+            devNum: 9,
+            speed: USBIPConstants.speedHigh,
+            idVendor: 0x28DE,
+            idProduct: 0x1304,
+            bcdDevice: 0x0100,
+            bDeviceClass: 0xEF,
+            bDeviceSubClass: 0x02,
+            bDeviceProtocol: 0x01,
+            bConfigurationValue: 1,
+            bNumConfigurations: 1,
+            bNumInterfaces: 1,
+            manufacturer: "PrivateVendor",
+            productName: "SecretProduct",
+            serialNumber: "SN_SECRET_999",
+            interfaces: [USBInterfaceInfo(interfaceClass: 0x03, interfaceSubClass: 0, interfaceProtocol: 0)],
+            isBound: true,
+            isClaimed: false
+        )
+
+        let jsonStr = DiagnosticsExporter.buildHardwareFingerprintJSON(version: "3.6.0", devices: [dev])
+        XCTAssertTrue(jsonStr.contains("3.6.0"))
+        XCTAssertTrue(jsonStr.contains("28DE:1304"))
+        XCTAssertFalse(jsonStr.contains("SN_SECRET_999"))
+        XCTAssertFalse(jsonStr.contains("/dev/bus/usb"))
+        XCTAssertFalse(jsonStr.contains("PrivateVendor"))
+        XCTAssertFalse(jsonStr.contains("SecretProduct"))
+        XCTAssertFalse(jsonStr.contains("192.168."))
+
+        let data = try XCTUnwrap(jsonStr.data(using: .utf8))
+        let obj = try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        XCTAssertEqual(obj["schema_version"] as? Int, 1)
+        XCTAssertEqual(obj["version"] as? String, "3.6.0")
+        XCTAssertEqual(obj["os_platform"] as? String, "macos")
+        let devices = try XCTUnwrap(obj["devices"] as? [[String: Any]])
+        XCTAssertEqual(devices.count, 1)
+        XCTAssertEqual(devices[0]["vid_pid"] as? String, "28DE:1304")
+        XCTAssertEqual(devices[0]["is_bound"] as? Bool, true)
+        XCTAssertEqual(devices[0]["is_claimed"] as? Bool, false)
+        XCTAssertEqual(devices[0]["has_serial"] as? Bool, true)
+        XCTAssertEqual(devices[0]["is_steam"] as? Bool, true)
+    }
 }
