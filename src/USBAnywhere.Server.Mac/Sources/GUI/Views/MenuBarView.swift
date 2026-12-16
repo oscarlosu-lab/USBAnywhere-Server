@@ -36,18 +36,30 @@ public struct MenuBarView: View {
                     .frame(width: 10, height: 10)
                 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("USBAnywhere Server")
+                    Text(vm.t("app_title"))
                         .font(.system(size: 13, weight: .bold))
                         .foregroundColor(.white)
-                    Text(vm.isServerActive ? "Running on port \(vm.serverPort)" : "Server Stopped")
+                    Text(vm.isServerActive ? "\(vm.t("running_on_port")) \(vm.serverPort)" : vm.t("server_stopped"))
                         .font(.system(size: 11))
                         .foregroundColor(vm.isServerActive ? neonGreen : textMuted)
                 }
                 
                 Spacer()
                 
+                Button(action: { vm.toggleLanguage() }) {
+                    Text(vm.languageBadge)
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundColor(neonCyan)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 4)
+                        .background(cardDark)
+                        .cornerRadius(5)
+                }
+                .buttonStyle(.plain)
+                .help(vm.t("lang_toggle_button"))
+
                 Button(action: { vm.toggleServer() }) {
-                    Text(vm.isServerActive ? "Stop" : "Start")
+                    Text(vm.isServerActive ? vm.t("stop") : vm.t("start"))
                         .font(.system(size: 11, weight: .bold))
                         .foregroundColor(vm.isServerActive ? .white : .black)
                         .padding(.horizontal, 12)
@@ -79,7 +91,7 @@ public struct MenuBarView: View {
                         .foregroundColor(textMuted)
                 }
                 .buttonStyle(.plain)
-                .help("Copy IP to clipboard")
+                .help(vm.t("copy_ip_help"))
             }
 
             Divider().background(Color.white.opacity(0.1))
@@ -87,19 +99,19 @@ public struct MenuBarView: View {
             // Exported Devices Summary
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    Text("Shared Peripherals (\(sharedCount)/\(vm.devices.count))")
+                    Text("\(vm.t("shared_peripherals")) (\(sharedCount)/\(vm.devices.count))")
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundColor(textMuted)
                     Spacer()
                     if sharedCount > 0 {
-                        Button("Stop All") {
+                        Button(vm.t("stop_all")) {
                             vm.stopAll()
                         }
                         .buttonStyle(.plain)
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundColor(.red)
                     } else if !vm.devices.isEmpty {
-                        Button("Share All") {
+                        Button(vm.t("share_all")) {
                             vm.shareAll()
                         }
                         .buttonStyle(.plain)
@@ -109,7 +121,7 @@ public struct MenuBarView: View {
                 }
 
                 if sharedCount == 0 {
-                    Text("On-Demand active (0 statically exported)")
+                    Text(vm.t("on_demand_active"))
                         .font(.system(size: 11))
                         .foregroundColor(textMuted)
                         .italic()
@@ -140,14 +152,14 @@ public struct MenuBarView: View {
 
             // Navigation and Actions
             Button(action: onOpenDashboard) {
-                Label("Open Dashboard Window...", systemImage: "macwindow")
+                Label(vm.t("open_dashboard"), systemImage: "macwindow")
                     .font(.system(size: 12))
                     .foregroundColor(.white)
             }
             .buttonStyle(.plain)
 
             Button(action: onOpenSettings) {
-                Label("Preferences...", systemImage: "gearshape")
+                Label(vm.t("settings"), systemImage: "gearshape")
                     .font(.system(size: 12))
                     .foregroundColor(.white)
             }
@@ -162,7 +174,7 @@ public struct MenuBarView: View {
                 exit(0)
                 #endif
             }) {
-                Label("Quit USBAnywhere Server", systemImage: "power")
+                Label(vm.t("quit"), systemImage: "power")
                     .font(.system(size: 12))
                     .foregroundColor(.red)
             }
@@ -171,6 +183,7 @@ public struct MenuBarView: View {
         .padding(14)
         .frame(width: 290)
         .background(bgDark)
+        .environment(\.layoutDirection, vm.isRightToLeft ? .rightToLeft : .leftToRight)
     }
 }
 #endif

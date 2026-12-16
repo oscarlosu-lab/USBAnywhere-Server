@@ -27,23 +27,57 @@ public struct SettingsView: View {
             VStack(alignment: .leading, spacing: 20) {
                 // Header
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Server Settings & Configuration")
+                    Text(vm.t("settings_title"))
                         .font(.system(size: 18, weight: .bold))
                         .foregroundColor(.white)
-                    Text("Fine-tune network ports, Zero-Host-Lockout policies, and launch daemon services.")
+                    Text(vm.t("settings_subtitle"))
                         .font(.system(size: 12))
                         .foregroundColor(textMuted)
                 }
 
+                // Language Selection (15 languages + RTL)
+                VStack(alignment: .leading, spacing: 12) {
+                    Label(vm.t("language_section"), systemImage: "globe")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(neonCyan)
+
+                    HStack {
+                        Text(vm.t("language_label"))
+                            .font(.system(size: 13))
+                            .foregroundColor(.white)
+                        Spacer()
+                        Picker("", selection: $vm.currentLanguage) {
+                            ForEach(MacAppLocalization.languageOptions) { opt in
+                                Text(opt.displayName).tag(opt.code)
+                            }
+                        }
+                        .frame(width: 190)
+
+                        Button(vm.t("lang_toggle_button")) {
+                            vm.toggleLanguage()
+                        }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundColor(.black)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(neonCyan)
+                        .cornerRadius(6)
+                    }
+                    .padding(14)
+                    .background(cardDark)
+                    .cornerRadius(10)
+                }
+
                 // Network & Daemon Configuration
                 VStack(alignment: .leading, spacing: 14) {
-                    Label("Network & Dynamic Control Daemon", systemImage: "network")
+                    Label(vm.t("network_section"), systemImage: "network")
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundColor(neonCyan)
 
                     VStack(alignment: .leading, spacing: 10) {
                         HStack {
-                            Text("TCP USB/IP Port:")
+                            Text(vm.t("tcp_port"))
                                 .font(.system(size: 13))
                                 .foregroundColor(.white)
                             Spacer()
@@ -58,7 +92,7 @@ public struct SettingsView: View {
                                 }
                         }
 
-                        Text("Default USB/IP standard port is 3240. On-Demand Control API & Discovery use TCP/UDP 3241.")
+                        Text(vm.t("port_hint"))
                             .font(.system(size: 11))
                             .foregroundColor(textMuted)
 
@@ -66,10 +100,10 @@ public struct SettingsView: View {
 
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Multi-Tier Discovery & Dynamic Auto-Unbind")
+                                Text(vm.t("discovery_title"))
                                     .font(.system(size: 13, weight: .medium))
                                     .foregroundColor(.white)
-                                Text("Listens on TCP/UDP 3241, advertises via Bonjour (_usbanywhere._tcp), and releases devices on disconnect")
+                                Text(vm.t("discovery_desc"))
                                     .font(.system(size: 11))
                                     .foregroundColor(textMuted)
                             }
@@ -77,7 +111,7 @@ public struct SettingsView: View {
                             Circle()
                                 .fill(neonGreen)
                                 .frame(width: 10, height: 10)
-                            Text("Active")
+                            Text(vm.t("active"))
                                 .font(.system(size: 11, weight: .bold))
                                 .foregroundColor(neonGreen)
                         }
@@ -86,10 +120,10 @@ public struct SettingsView: View {
 
                         Toggle(isOn: $protectLocalHid) {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Protect Local HID Peripherals")
+                                Text(vm.t("protect_hid_title"))
                                     .font(.system(size: 13, weight: .medium))
                                     .foregroundColor(.white)
-                                Text("Prevents remote clients from grabbing local keyboards, mice, or gamepads")
+                                Text(vm.t("protect_hid_desc"))
                                     .font(.system(size: 11))
                                     .foregroundColor(textMuted)
                             }
@@ -220,6 +254,7 @@ public struct SettingsView: View {
             .padding(20)
         }
         .background(bgDark)
+        .environment(\.layoutDirection, vm.isRightToLeft ? .rightToLeft : .leftToRight)
         .onAppear {
             loadSettings()
         }

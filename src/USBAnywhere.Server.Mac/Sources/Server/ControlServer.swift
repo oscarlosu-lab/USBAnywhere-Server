@@ -12,7 +12,90 @@ import Darwin
 import Glibc
 #endif
 
+public final class MacControlRateLimiter {
+    private static let loopbackIPs: Set<String> = ["127.0.0.1", "::1", "::ffff:127.0.0.1", ""]
+    private let lock = NSLock()
+    private let maxFailures: Int
+    private let failureWindow: TimeInterval
+    private let lockoutSeconds: TimeInterval
+    private let burstLimit: Int
+    private let burstWindow: TimeInterval
+    private var failures: [String: [TimeInterval]] = [:]
+    private var lockouts: [String: TimeInterval] = [:]
+    private var requests: [String: [TimeInterval]] = [:]
+
+    public init(
+        maxFailures: Int = 5,
+        failureWindow: TimeInterval = 60.0,
+        lockoutSeconds: TimeInterval = 300.0,
+        burstLimit: Int = 30,
+        burstWindow: TimeInterval = 10.0
+    ) {
+        self.maxFailures = maxFailures
+        self.failureWindow = failureWindow
+        self.lockoutSeconds = lockoutSeconds
+        self.burstLimit = burstLimit
+        self.burstWindow = burstWindow
+    }
+
+    private func isLoopback(_ ip: String) -> Bool {
+        Self.loopbackIPs.contains(ip.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    public func isLockedOut(clientIP: String, now: TimeInterval = Date().timeIntervalSince1970) -> Bool {
+        if isLoopback(clientIP) { return false }
+        lock.lock()
+        defer { lock.unlock() }
+        guard let until = lockouts[clientIP] else { return false }
+        if now >= until {
+            lockouts.removeValue(forKey: clientIP)
+            return false
+        }
+        return true
+    }
+
+    public func allowRequest(clientIP: String, now: TimeInterval = Date().timeIntervalSince1970) -> Bool {
+        if isLoopback(clientIP) { return true }
+        lock.lock()
+        defer { lock.unlock() }
+        let cutoff = now - burstWindow
+        var hist = (requests[clientIP] ?? []).filter { $0 > cutoff }
+        if hist.count >= burstLimit {
+            requests[clientIP] = hist
+            return false
+        }
+        hist.append(now)
+        requests[clientIP] = hist
+        return true
+    }
+
+    @discardableResult
+    public func recordAuthFailure(clientIP: String, now: TimeInterval = Date().timeIntervalSince1970) -> Bool {
+        if isLoopback(clientIP) { return false }
+        lock.lock()
+        defer { lock.unlock() }
+        let cutoff = now - failureWindow
+        var list = (failures[clientIP] ?? []).filter { $0 > cutoff }
+        list.append(now)
+        if list.count >= maxFailures {
+            failures.removeValue(forKey: clientIP)
+            lockouts[clientIP] = now + lockoutSeconds
+            return true
+        }
+        failures[clientIP] = list
+        return false
+    }
+
+    public func recordAuthSuccess(clientIP: String) {
+        lock.lock()
+        defer { lock.unlock() }
+        failures.removeValue(forKey: clientIP)
+        lockouts.removeValue(forKey: clientIP)
+    }
+}
+
 public final class ControlServer {
+    private static let rateLimiter = MacControlRateLimiter()
     public static let shared = ControlServer()
     public static let defaultControlPort: UInt16 = 3241
 
@@ -98,13 +181,19 @@ public final class ControlServer {
                 continue
             }
             queue.async { [weak self] in
-                self?.handleClient(fd: clientFd)
+                self?.handleClient(fd: clientFd, clientIP: clientIP)
             }
         }
     }
 
-    private func handleClient(fd: Int32) {
+    private func handleClient(fd: Int32, clientIP: String) {
         defer { close(fd) }
+
+        if Self.rateLimiter.isLockedOut(clientIP: clientIP) || !Self.rateLimiter.allowRequest(clientIP: clientIP) {
+            let limited = "{\"status\":\"RATE_LIMITED\",\"message\":\"Rate limit exceeded\"}\n"
+            _ = limited.withCString { send(fd, $0, strlen($0), 0) }
+            return
+        }
 
         var buffer = [UInt8](repeating: 0, count: 1024)
         let bytesRead = recv(fd, &buffer, buffer.count, 0)
@@ -112,6 +201,11 @@ public final class ControlServer {
 
         let rawCommand = String(decoding: buffer[0..<bytesRead], as: UTF8.self)
         let response = Self.processCommand(rawCommand)
+        if response.contains("\"status\":\"DENIED\"") || response.contains("\"status\": \"DENIED\"") {
+            Self.rateLimiter.recordAuthFailure(clientIP: clientIP)
+        } else {
+            Self.rateLimiter.recordAuthSuccess(clientIP: clientIP)
+        }
         if let data = (response + "\n").data(using: .utf8) {
             _ = data.withUnsafeBytes { rawBuf in
                 send(fd, rawBuf.baseAddress, data.count, 0)

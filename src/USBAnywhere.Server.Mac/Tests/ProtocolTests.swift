@@ -561,4 +561,32 @@ final class ProtocolTests: XCTestCase {
         XCTAssertTrue(sessionReg.registerOrTakeover(busId: "1-1", guardObj: g3))
         XCTAssertTrue(g2.interrupted)
     }
+
+    func testMacAppLocalization15LanguagesAndRtl() {
+        XCTAssertEqual(MacAppLocalization.supportedLanguages.count, 15)
+        XCTAssertTrue(MacAppLocalization.hasCompleteTranslations())
+        XCTAssertTrue(MacAppLocalization.isRightToLeft("ar"))
+        XCTAssertFalse(MacAppLocalization.isRightToLeft("es"))
+        XCTAssertEqual(MacAppLocalization.toggleLanguage(current: "en", systemLanguage: "es"), "es")
+        XCTAssertEqual(MacAppLocalization.toggleLanguage(current: "es", systemLanguage: "es"), "en")
+        XCTAssertEqual(MacAppLocalization.text("settings", language: "ar"), "الإعدادات")
+    }
+
+    func testControlRateLimiterLockoutAndLoopback() {
+        let limiter = MacControlRateLimiter(maxFailures: 5, failureWindow: 60.0, lockoutSeconds: 300.0, burstLimit: 30, burstWindow: 10.0)
+        let remote = "192.0.2.50"
+        for _ in 0..<30 {
+            XCTAssertTrue(limiter.allowRequest(clientIP: remote, now: 100.0))
+        }
+        XCTAssertFalse(limiter.allowRequest(clientIP: remote, now: 100.0))
+
+        for i in 0..<4 {
+            XCTAssertFalse(limiter.recordAuthFailure(clientIP: remote, now: 200.0 + Double(i)))
+        }
+        XCTAssertTrue(limiter.recordAuthFailure(clientIP: remote, now: 204.0))
+        XCTAssertTrue(limiter.isLockedOut(clientIP: remote, now: 250.0))
+        XCTAssertFalse(limiter.isLockedOut(clientIP: "127.0.0.1", now: 250.0))
+        limiter.recordAuthSuccess(clientIP: remote)
+        XCTAssertFalse(limiter.isLockedOut(clientIP: remote, now: 250.0))
+    }
 }

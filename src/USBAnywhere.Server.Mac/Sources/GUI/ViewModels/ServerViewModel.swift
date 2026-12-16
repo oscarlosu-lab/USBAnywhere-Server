@@ -23,15 +23,38 @@ public final class ServerViewModel: ObservableObject {
     @Published public var autoBindCount: Int = 0
     @Published public var serverPort: UInt16 = 3240
     @Published public var showingSettings: Bool = false
+    @Published public var currentLanguage: String {
+        didSet {
+            UserDefaults.standard.set(currentLanguage, forKey: "AppLanguage")
+        }
+    }
 
     private var server: USBIPServer?
     private var timer: Timer?
 
     public init() {
+        let savedLang = UserDefaults.standard.string(forKey: "AppLanguage")
+        self.currentLanguage = MacAppLocalization.resolveLanguage(saved: savedLang)
         detectPrimaryIP()
         refreshDevices()
         startDiscoveryServices()
         startBackgroundMonitoring()
+    }
+
+    public var isRightToLeft: Bool {
+        MacAppLocalization.isRightToLeft(currentLanguage)
+    }
+
+    public var languageBadge: String {
+        MacAppLocalization.languageBadge(for: currentLanguage)
+    }
+
+    public func t(_ key: String) -> String {
+        MacAppLocalization.text(key, language: currentLanguage)
+    }
+
+    public func toggleLanguage() {
+        currentLanguage = MacAppLocalization.toggleLanguage(current: currentLanguage)
     }
 
     public func startServer(port: UInt16 = 3240) {
