@@ -534,4 +534,31 @@ final class ProtocolTests: XCTestCase {
         registry.clear()
         XCTAssertEqual(registry.inFlightBytes, 0)
     }
+
+    func testDataPlaneHardeningHelpersAndSessionTakeover() {
+        XCTAssertTrue(USBTransferResult.shouldSkipClearHalt(endpointAddress: 0x00))
+        XCTAssertTrue(USBTransferResult.shouldSkipClearHalt(endpointAddress: 0x80))
+        XCTAssertFalse(USBTransferResult.shouldSkipClearHalt(endpointAddress: 0x01))
+        XCTAssertFalse(USBTransferResult.shouldSkipClearHalt(endpointAddress: 0x82))
+        XCTAssertEqual(USBTransferResult.slowOutDrainTimeoutSeconds, 30.0)
+        XCTAssertEqual(USBTransferResult.mapIOReturnToLinuxErrno(Int32(bitPattern: 0xE00002EB)), -104)
+
+        XCTAssertEqual(USBTransferResult.effectivePollIntervalMs(endpointType: 3, bInterval: 1, highSpeed: true), 0.125)
+        XCTAssertEqual(USBTransferResult.effectivePollIntervalMs(endpointType: 3, bInterval: 4, highSpeed: true), 1.0)
+        XCTAssertEqual(USBTransferResult.effectivePollIntervalMs(endpointType: 3, bInterval: 8, highSpeed: false), 8.0)
+        XCTAssertEqual(USBTransferResult.effectivePollIntervalMs(endpointType: 2, bInterval: 8, highSpeed: true), 0.0)
+
+        let sessionReg = ActiveSessionRegistry()
+        let g1 = SocketLifecycleGuard(fd: -1)
+        let g2 = SocketLifecycleGuard(fd: -1)
+        XCTAssertFalse(sessionReg.registerOrTakeover(busId: "1-1", guardObj: g1))
+        XCTAssertFalse(g1.interrupted)
+        XCTAssertTrue(sessionReg.registerOrTakeover(busId: "1-1", guardObj: g2))
+        XCTAssertTrue(g1.interrupted)
+        XCTAssertFalse(g2.interrupted)
+        sessionReg.release(busId: "1-1", guardObj: g1)
+        let g3 = SocketLifecycleGuard(fd: -1)
+        XCTAssertTrue(sessionReg.registerOrTakeover(busId: "1-1", guardObj: g3))
+        XCTAssertTrue(g2.interrupted)
+    }
 }

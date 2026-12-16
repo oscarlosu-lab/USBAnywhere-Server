@@ -23,6 +23,20 @@ public struct USBTransferResult {
     public static let ioReturnUnderrun: UInt32 = 0xE00002E8
     public static let urbShortNotOkFlag: UInt32 = 0x0001
     public static let urbZeroPacketFlag: UInt32 = 0x0040
+    public static let slowOutDrainTimeoutSeconds: TimeInterval = 30.0
+
+    public static func shouldSkipClearHalt(endpointAddress: UInt8) -> Bool {
+        (endpointAddress & 0x0F) == 0
+    }
+
+    public static func effectivePollIntervalMs(endpointType: UInt8, bInterval: UInt8, highSpeed: Bool) -> Double {
+        guard endpointType == 1 || endpointType == 3 else { return 0.0 }
+        if highSpeed {
+            let exp = max(0, min(15, Int(bInterval) - 1))
+            return pow(2.0, Double(exp)) * 0.125
+        }
+        return Double(max(1, Int(bInterval)))
+    }
 
     public static func isAcceptableShortTransfer(ioStatus: Int32, bytesTransferred: Int, shortNotOk: Bool = false) -> Bool {
         UInt32(bitPattern: ioStatus) == ioReturnUnderrun && bytesTransferred >= 0 && !shortNotOk
@@ -172,6 +186,7 @@ public final class IOUSBHostSession: USBDeviceTransport {
     private var endpointsByInterface: [UInt8: Set<UInt8>] = [:]
     private var endpointTypes: [UInt8: UInt8] = [:]
     private var endpointMaxPacketSizes: [UInt8: Int] = [:]
+    private var endpointIntervals: [UInt8: UInt8] = [:]
     private var pipes: [UInt8: IOUSBHostPipe] = [:]
     private var missingPipeLogged: Set<UInt8> = []
     private var isClosed = false
@@ -291,9 +306,11 @@ public final class IOUSBHostSession: USBDeviceTransport {
                     let epAddr = bytes[idx + 2]
                     let epType = bytes[idx + 3] & 0x03
                     let mps = Int(UInt16(bytes[idx + 4]) | (UInt16(bytes[idx + 5]) << 8)) & 0x07FF
+                    let interval = bytes[idx + 6]
                     epSet.insert(epAddr)
                     endpointTypes[epAddr] = epType
                     endpointMaxPacketSizes[epAddr] = mps
+                    endpointIntervals[epAddr] = interval
                 }
                 idx += len
             }
@@ -380,12 +397,13 @@ public final class IOUSBHostSession: USBDeviceTransport {
             }
             endpointTypes.removeValue(forKey: addr)
             endpointMaxPacketSizes.removeValue(forKey: addr)
+            endpointIntervals.removeValue(forKey: addr)
         }
         endpointsByInterface.removeValue(forKey: interfaceNumber)
         lock.unlock()
 
         for pipe in pipesToAbort {
-            try? Self.runObjCGuarded { try pipe.__abort(with: .synchronous) }
+            try? Self.runObjCGuarded { try pipe.__abort(with: .asynchronous) }
         }
         try Self.runObjCGuarded {
             try intf.selectAlternateSetting(Int(alternateSetting))
@@ -437,14 +455,19 @@ public final class IOUSBHostSession: USBDeviceTransport {
                 return .fail(Self.linuxErrno(Int32(truncatingIfNeeded: (error as NSError).code)))
             }
         }
-        // Standard CLEAR_FEATURE(ENDPOINT_HALT) must also clear the host pipe's halt/toggle state.
-        if bmRequestType == 0x02 && bRequest == 0x01 && wValue == 0x0000,
-           let pipe = resolvePipe(endpointAddress: UInt8(wIndex & 0xFF)) {
-            do {
-                try Self.runObjCGuarded { try pipe.clearStall() }
+        // Standard CLEAR_FEATURE(ENDPOINT_HALT) must never be issued on EP0; for non-zero endpoints clear host pipe halt state.
+        if bmRequestType == 0x02 && bRequest == 0x01 && wValue == 0x0000 {
+            let epAddr = UInt8(wIndex & 0xFF)
+            if USBTransferResult.shouldSkipClearHalt(endpointAddress: epAddr) {
                 return .ok(Data(), actualLength: 0)
-            } catch {
-                return .fail(Self.linuxErrno(Int32(truncatingIfNeeded: (error as NSError).code)))
+            }
+            if let pipe = resolvePipe(endpointAddress: epAddr) {
+                do {
+                    try Self.runObjCGuarded { try pipe.clearStall() }
+                    return .ok(Data(), actualLength: 0)
+                } catch {
+                    return .fail(Self.linuxErrno(Int32(truncatingIfNeeded: (error as NSError).code)))
+                }
             }
         }
         controlLock.lock()
@@ -597,7 +620,7 @@ public final class IOUSBHostSession: USBDeviceTransport {
                         sem.signal()
                     }
                 }
-                let deadline = DispatchTime.now() + 5.0
+                let deadline = DispatchTime.now() + USBTransferResult.slowOutDrainTimeoutSeconds
                 while sem.wait(timeout: .now() + 0.25) == .timedOut {
                     if isAborted(shouldAbort) {
                         try? Self.runObjCGuarded { try pipe.__abort(with: .synchronous) }
@@ -661,7 +684,7 @@ public final class IOUSBHostSession: USBDeviceTransport {
         let pipe = pipes[epAddr]
         lock.unlock()
         if let pipe = pipe {
-            try? Self.runObjCGuarded { try pipe.__abort(with: .synchronous) }
+            try? Self.runObjCGuarded { try pipe.__abort(with: .asynchronous) }
         }
     }
 
@@ -671,7 +694,7 @@ public final class IOUSBHostSession: USBDeviceTransport {
         let activePipes = Array(pipes.values)
         lock.unlock()
         for pipe in activePipes {
-            try? Self.runObjCGuarded { try pipe.__abort(with: .synchronous) }
+            try? Self.runObjCGuarded { try pipe.__abort(with: .asynchronous) }
         }
     }
 
@@ -690,6 +713,7 @@ public final class IOUSBHostSession: USBDeviceTransport {
         endpointsByInterface.removeAll()
         endpointTypes.removeAll()
         endpointMaxPacketSizes.removeAll()
+        endpointIntervals.removeAll()
         onDeviceRemoved = nil
         lock.unlock()
         if let dev = device {

@@ -37,6 +37,7 @@ public final class USBIPServer {
         }
     }
     private let dispatchQueue = DispatchQueue(label: "com.usbanywhere.server.mac", attributes: .concurrent)
+    private let activeSessions = ActiveSessionRegistry()
     public var onLog: ((String) -> Void)?
     
     public init(port: UInt16 = USBIPConstants.defaultPort, bindAddress: String = "0.0.0.0") {
@@ -227,11 +228,18 @@ public final class USBIPServer {
             return false
         }
 
+        let socketGuard = SocketLifecycleGuard(fd: fd)
+        if activeSessions.registerOrTakeover(busId: targetDev.busId, guardObj: socketGuard) {
+            emitLog("🔄 [Takeover] Replaced stale session for [\(targetDev.busId)]")
+            Thread.sleep(forTimeInterval: 0.15)
+        }
+
         // Capture real IOUSBHost transport BEFORE replying OP_REP_IMPORT OK, so failed captures
         // never silently fall back to synthetic replies on live macOS hardware.
         let transport: USBDeviceTransport?
         #if canImport(IOUSBHost)
         guard let capturedTransport = makeTransport(for: targetDev) else {
+            activeSessions.release(busId: targetDev.busId, guardObj: socketGuard)
             emitLog("❌ Rejecting import for [\(targetDev.busId)]: IOUSBHost capture failed (\(IOUSBHostSession.lastInitError ?? "no IORegistry match"))")
             if !AutoBindManager.shared.isAutoBound(vidPid: targetDev.vidPidString) {
                 _ = IOKitDeviceManager.shared.unbindDevice(busId: targetDev.busId)
@@ -251,6 +259,7 @@ public final class USBIPServer {
 
         let okReply = USBIPPackets.encodeImportReply(device: targetDev, status: USBIPConstants.statusOk)
         guard writeExact(fd: fd, data: okReply) else {
+            activeSessions.release(busId: targetDev.busId, guardObj: socketGuard)
             transport?.close()
             targetDev.isClaimed = false
             IOKitDeviceManager.shared.setClaimed(busId: targetDev.busId, claimed: false)
@@ -261,7 +270,8 @@ public final class USBIPServer {
         }
         
         // Enter URB processing loop until client disconnects
-        enterURBLoop(fd: fd, device: targetDev, transport: transport)
+        enterURBLoop(fd: fd, device: targetDev, transport: transport, socketGuard: socketGuard)
+        activeSessions.release(busId: targetDev.busId, guardObj: socketGuard)
 
         // Client disconnected: release claimed status and trigger Dynamic Auto-Unbind (Zero-Host-Lockout)
         targetDev.isClaimed = false
@@ -274,8 +284,7 @@ public final class USBIPServer {
         return true
     }
     
-    private func enterURBLoop(fd: Int32, device: USBDeviceInfo, transport: USBDeviceTransport?) {
-        let socketGuard = SocketLifecycleGuard(fd: fd)
+    private func enterURBLoop(fd: Int32, device: USBDeviceInfo, transport: USBDeviceTransport?, socketGuard: SocketLifecycleGuard) {
         transport?.onDeviceRemoved = { [weak socketGuard] in
             socketGuard?.interrupt()
         }
@@ -540,6 +549,7 @@ internal final class SocketLifecycleGuard {
     private let fd: Int32
     private let lock = NSLock()
     private var closed = false
+    private(set) var interrupted = false
 
     init(fd: Int32) {
         self.fd = fd
@@ -548,6 +558,7 @@ internal final class SocketLifecycleGuard {
     func interrupt() {
         lock.lock()
         defer { lock.unlock() }
+        interrupted = true
         if !closed && fd >= 0 {
             shutdown(fd, SHUT_RDWR)
         }
@@ -556,6 +567,31 @@ internal final class SocketLifecycleGuard {
     func markClosed() {
         lock.lock()
         closed = true
+        lock.unlock()
+    }
+}
+
+internal final class ActiveSessionRegistry {
+    private let lock = NSLock()
+    private var active: [String: SocketLifecycleGuard] = [:]
+
+    func registerOrTakeover(busId: String, guardObj: SocketLifecycleGuard) -> Bool {
+        lock.lock()
+        let prev = active[busId]
+        active[busId] = guardObj
+        lock.unlock()
+        if let prev = prev, prev !== guardObj {
+            prev.interrupt()
+            return true
+        }
+        return false
+    }
+
+    func release(busId: String, guardObj: SocketLifecycleGuard) {
+        lock.lock()
+        if let current = active[busId], current === guardObj {
+            active.removeValue(forKey: busId)
+        }
         lock.unlock()
     }
 }
