@@ -33,7 +33,8 @@ let package = Package(
                 .linkedFramework("CoreFoundation"),
                 .linkedFramework("Network"),
                 .linkedFramework("AppKit"),
-                .linkedFramework("SwiftUI")
+                .linkedFramework("SwiftUI"),
+                .linkedFramework("UserNotifications")
             ]
         ),
         .testTarget(

@@ -27,16 +27,78 @@ jobs:
           swift build -c release
           swift test
 
-      - name: Package Universal Binary & Tarball
+      - name: Package Universal Binary, App Bundle & Tarball
+        env:
+          APPLE_SIGNING_CERT_P12: ${{ secrets.APPLE_SIGNING_CERT_P12 }}
+          APPLE_SIGNING_CERT_PASSWORD: ${{ secrets.APPLE_SIGNING_CERT_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_NOTARY_APPLE_ID: ${{ secrets.APPLE_NOTARY_APPLE_ID }}
+          APPLE_NOTARY_TEAM_ID: ${{ secrets.APPLE_NOTARY_TEAM_ID }}
+          APPLE_NOTARY_PASSWORD: ${{ secrets.APPLE_NOTARY_PASSWORD }}
         run: |
+          TAG="${{ github.ref_name }}"
+          VERSION="${TAG#v}"
           cd src/USBAnywhere.Server.Mac
           mkdir -p ../../dist
           cp .build/release/usbanywhere-server-mac ../../dist/
           cd ../../dist
           chmod +x usbanywhere-server-mac
-          tar -czvf "USBAnywhere-Server-macOS-${{ github.ref_name }}.tar.gz" usbanywhere-server-mac
-          zip -9 "USBAnywhere-Server-macOS-${{ github.ref_name }}.zip" usbanywhere-server-mac
-          shasum -a 256 usbanywhere-server-mac "USBAnywhere-Server-macOS-${{ github.ref_name }}.tar.gz" "USBAnywhere-Server-macOS-${{ github.ref_name }}.zip" > SHA256SUMS-macOS.txt
+
+          APP_NAME="USBAnywhere Server.app"
+          APP_ZIP="USBAnywhere-Server-macOS-${TAG}.app.zip"
+          rm -rf "$APP_NAME" "$APP_ZIP"
+          mkdir -p "$APP_NAME/Contents/MacOS" "$APP_NAME/Contents/Resources"
+          cp usbanywhere-server-mac "$APP_NAME/Contents/MacOS/usbanywhere-server-mac"
+          cat > "$APP_NAME/Contents/Info.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+              <key>CFBundleIdentifier</key><string>com.usbanywhere.server</string>
+              <key>CFBundleName</key><string>USBAnywhere Server</string>
+              <key>CFBundleExecutable</key><string>usbanywhere-server-mac</string>
+              <key>CFBundlePackageType</key><string>APPL</string>
+              <key>CFBundleShortVersionString</key><string>${VERSION}</string>
+              <key>CFBundleVersion</key><string>${VERSION}</string>
+              <key>LSMinimumSystemVersion</key><string>13.0</string>
+              <key>LSUIElement</key><true/>
+              <key>NSHighResolutionCapable</key><true/>
+              <key>NSUserNotificationAlertStyle</key><string>alert</string>
+          </dict>
+          </plist>
+          EOF
+
+          if [ -n "${APPLE_SIGNING_CERT_P12}" ] && [ -n "${APPLE_SIGNING_IDENTITY}" ]; then
+            echo "Developer ID signing secrets detected; signing bundle and CLI binary..."
+            KEYCHAIN_PATH="$RUNNER_TEMP/build.keychain-db"
+            KEYCHAIN_PW="$(openssl rand -base64 24)"
+            echo "${APPLE_SIGNING_CERT_P12}" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+            security create-keychain -p "$KEYCHAIN_PW" "$KEYCHAIN_PATH"
+            security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+            security unlock-keychain -p "$KEYCHAIN_PW" "$KEYCHAIN_PATH"
+            security import "$RUNNER_TEMP/cert.p12" -P "${APPLE_SIGNING_CERT_PASSWORD}" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+            security list-keychain -d user -s "$KEYCHAIN_PATH"
+            codesign --force --options runtime --timestamp --sign "${APPLE_SIGNING_IDENTITY}" usbanywhere-server-mac
+            codesign --force --deep --options runtime --timestamp --sign "${APPLE_SIGNING_IDENTITY}" "$APP_NAME"
+            ditto -c -k --keepParent "$APP_NAME" "$APP_ZIP"
+            if [ -n "${APPLE_NOTARY_APPLE_ID}" ] && [ -n "${APPLE_NOTARY_TEAM_ID}" ] && [ -n "${APPLE_NOTARY_PASSWORD}" ]; then
+              echo "Submitting app bundle for Apple notarization..."
+              xcrun notarytool submit "$APP_ZIP" --apple-id "${APPLE_NOTARY_APPLE_ID}" --team-id "${APPLE_NOTARY_TEAM_ID}" --password "${APPLE_NOTARY_PASSWORD}" --wait
+              xcrun stapler staple "$APP_NAME"
+              rm -f "$APP_ZIP"
+              ditto -c -k --keepParent "$APP_NAME" "$APP_ZIP"
+            fi
+            rm -f "$RUNNER_TEMP/cert.p12" "$KEYCHAIN_PATH"
+          else
+            echo "No Developer ID secrets configured; applying ad-hoc codesign."
+            codesign --force --deep --sign - "$APP_NAME"
+            ditto -c -k --keepParent "$APP_NAME" "$APP_ZIP"
+          fi
+          rm -rf "$APP_NAME"
+
+          tar -czvf "USBAnywhere-Server-macOS-${TAG}.tar.gz" usbanywhere-server-mac
+          zip -9 "USBAnywhere-Server-macOS-${TAG}.zip" usbanywhere-server-mac
+          shasum -a 256 usbanywhere-server-mac "USBAnywhere-Server-macOS-${TAG}.tar.gz" "USBAnywhere-Server-macOS-${TAG}.zip" "$APP_ZIP" > SHA256SUMS-macOS.txt
 
       - name: Upload Artifacts to Workflow Run
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

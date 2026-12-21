@@ -29,13 +29,26 @@ public struct USBTransferResult {
         (endpointAddress & 0x0F) == 0
     }
 
-    public static func effectivePollIntervalMs(endpointType: UInt8, bInterval: UInt8, highSpeed: Bool) -> Double {
+    public static func sanitizeHighSpeedInterval(_ bInterval: UInt8) -> UInt8 {
+        max(1, min(16, bInterval))
+    }
+
+    public static func effectivePollIntervalUs(endpointType: UInt8, bInterval: UInt8, highSpeed: Bool) -> Double {
         guard endpointType == 1 || endpointType == 3 else { return 0.0 }
         if highSpeed {
-            let exp = max(0, min(15, Int(bInterval) - 1))
-            return pow(2.0, Double(exp)) * 0.125
+            let clamped = sanitizeHighSpeedInterval(bInterval)
+            return pow(2.0, Double(clamped - 1)) * 125.0
         }
-        return Double(max(1, Int(bInterval)))
+        return Double(max(1, Int(bInterval))) * 1000.0
+    }
+
+    public static func effectivePollIntervalMs(endpointType: UInt8, bInterval: UInt8, highSpeed: Bool) -> Double {
+        effectivePollIntervalUs(endpointType: endpointType, bInterval: bInterval, highSpeed: highSpeed) / 1000.0
+    }
+
+    public static func isTransientControlBusy(_ code: Int32) -> Bool {
+        let u = UInt32(bitPattern: code)
+        return u == 0xE00002D5 || u == 0xE00002D8 // kIOReturnBusy / kIOReturnNotReady
     }
 
     public static func isAcceptableShortTransfer(ioStatus: Int32, bytesTransferred: Int, shortNotOk: Bool = false) -> Bool {
@@ -49,6 +62,8 @@ public struct USBTransferResult {
         case 0xE00002D6, 0xE0004050, 0xE0004051: return -110   // kIOReturnTimeout / transaction timeout -> ETIMEDOUT
         case 0xE00002EB:                         return -104   // kIOReturnAborted -> ECONNRESET
         case 0xE00002C0, 0xE00002D9:             return -19    // kIOReturnNoDevice / kIOReturnNotAttached -> ENODEV
+        case 0xE00002D5, 0xE00002C5:             return -16    // kIOReturnBusy / kIOReturnExclusiveAccess -> EBUSY
+        case 0xE00002D8:                         return -11    // kIOReturnNotReady -> EAGAIN
         case 0xE00002E9:                         return -75    // kIOReturnOverrun -> EOVERFLOW
         case 0xE00002ED:                         return -71    // kIOReturnNotResponding -> EPROTO
         default:                                 return -5     // kIOReturnError -> EIO
@@ -78,6 +93,48 @@ public struct USBTransferResult {
 
     public static func fail(_ errno: Int32) -> USBTransferResult {
         USBTransferResult(data: nil, error: errno, actualLength: nil)
+    }
+}
+
+public final class EndpointPauseCoordinator {
+    private let lock = NSLock()
+    private var pausedEndpoints: Set<UInt8> = []
+
+    public init() {}
+
+    public func pauseEndpoint(_ epAddr: UInt8) {
+        // Never pause EP0 control transfers.
+        if (epAddr & 0x0F) == 0 { return }
+        lock.lock()
+        pausedEndpoints.insert(epAddr)
+        lock.unlock()
+    }
+
+    public func resumeEndpoint(_ epAddr: UInt8) {
+        if (epAddr & 0x0F) == 0 { return }
+        lock.lock()
+        pausedEndpoints.remove(epAddr)
+        lock.unlock()
+    }
+
+    public func isEndpointPaused(_ epAddr: UInt8) -> Bool {
+        if (epAddr & 0x0F) == 0 { return false }
+        lock.lock()
+        let paused = pausedEndpoints.contains(epAddr)
+        lock.unlock()
+        return paused
+    }
+
+    public func waitIfPaused(_ epAddr: UInt8, timeout: TimeInterval = 2.0, shouldAbort: (() -> Bool)? = nil) -> Bool {
+        if (epAddr & 0x0F) == 0 { return true }
+        let deadline = DispatchTime.now() + timeout
+        while isEndpointPaused(epAddr) {
+            if shouldAbort?() == true || DispatchTime.now() >= deadline {
+                return false
+            }
+            Thread.sleep(forTimeInterval: 0.005)
+        }
+        return true
     }
 }
 
@@ -194,6 +251,7 @@ public final class IOUSBHostSession: USBDeviceTransport {
     /// EP0 is one shared pipe: concurrent control transfers would interleave their
     /// setup/data/status stages, so they are serialized here.
     private let controlLock = NSLock()
+    private let pauseCoordinator = EndpointPauseCoordinator()
     public var onDeviceRemoved: (() -> Void)?
 
     /// Maps an IOReturn to the negative Linux errno a USB/IP client expects.
@@ -235,7 +293,7 @@ public final class IOUSBHostSession: USBDeviceTransport {
         if !alreadyClosed {
             DispatchQueue.global(qos: .userInitiated).async {
                 for pipe in activePipes {
-                    try? Self.runObjCGuarded { try pipe.__abort(with: .synchronous) }
+                    try? Self.runObjCGuarded { try pipe.__abort(with: .asynchronous) }
                 }
                 callback?()
             }
@@ -335,7 +393,7 @@ public final class IOUSBHostSession: USBDeviceTransport {
         lock.unlock()
 
         for pipe in oldPipes {
-            try? Self.runObjCGuarded { try pipe.__abort(with: .synchronous) }
+            try? Self.runObjCGuarded { try pipe.__abort(with: .asynchronous) }
         }
         for intf in oldInterfaces {
             try? Self.runObjCGuarded { intf.destroy() }
@@ -402,6 +460,14 @@ public final class IOUSBHostSession: USBDeviceTransport {
         endpointsByInterface.removeValue(forKey: interfaceNumber)
         lock.unlock()
 
+        for addr in epAddrs {
+            pauseCoordinator.pauseEndpoint(addr)
+        }
+        defer {
+            for addr in epAddrs {
+                pauseCoordinator.resumeEndpoint(addr)
+            }
+        }
         for pipe in pipesToAbort {
             try? Self.runObjCGuarded { try pipe.__abort(with: .asynchronous) }
         }
@@ -462,6 +528,8 @@ public final class IOUSBHostSession: USBDeviceTransport {
                 return .ok(Data(), actualLength: 0)
             }
             if let pipe = resolvePipe(endpointAddress: epAddr) {
+                pauseCoordinator.pauseEndpoint(epAddr)
+                defer { pauseCoordinator.resumeEndpoint(epAddr) }
                 do {
                     try Self.runObjCGuarded { try pipe.clearStall() }
                     return .ok(Data(), actualLength: 0)
@@ -472,38 +540,60 @@ public final class IOUSBHostSession: USBDeviceTransport {
         }
         controlLock.lock()
         defer { controlLock.unlock() }
+        let clampedLength = min(max(0, maxLength), 4096)
         let request = IOUSBDeviceRequest(
             bmRequestType: bmRequestType,
             bRequest: bRequest,
             wValue: wValue,
             wIndex: wIndex,
-            wLength: UInt16(min(maxLength, 4096))
+            wLength: UInt16(clampedLength)
         )
         var bytesTransferred = 0
         if (bmRequestType & 0x80) != 0 {
-            guard let buffer = NSMutableData(length: max(1, maxLength)) else { return .fail(-12) }   // ENOMEM
-            do {
-                try Self.runObjCGuarded {
-                    try dev.__send(request, data: buffer, bytesTransferred: &bytesTransferred, completionTimeout: 5.0)
+            let buffer: NSMutableData? = clampedLength > 0 ? NSMutableData(length: clampedLength) : nil
+            if clampedLength > 0 && buffer == nil { return .fail(-12) }   // ENOMEM
+            for attempt in 0..<2 {
+                bytesTransferred = 0
+                do {
+                    try Self.runObjCGuarded {
+                        try dev.__send(request, data: buffer, bytesTransferred: &bytesTransferred, completionTimeout: 5.0)
+                    }
+                    if let buffer {
+                        return .ok(Data(bytes: buffer.bytes, count: max(0, min(bytesTransferred, buffer.length))))
+                    }
+                    return .ok(Data(), actualLength: 0)
+                } catch {
+                    let code = Int32(truncatingIfNeeded: (error as NSError).code)
+                    if attempt == 0 && USBTransferResult.isTransientControlBusy(code) {
+                        Thread.sleep(forTimeInterval: 0.015)
+                        continue
+                    }
+                    if let buffer, USBTransferResult.isAcceptableShortTransfer(ioStatus: code, bytesTransferred: bytesTransferred, shortNotOk: false) {
+                        return .ok(Data(bytes: buffer.bytes, count: max(0, min(bytesTransferred, buffer.length))))
+                    }
+                    return .fail(Self.linuxErrno(code))
                 }
-                return .ok(Data(bytes: buffer.bytes, count: max(0, min(bytesTransferred, buffer.length))))
-            } catch {
-                let code = Int32(truncatingIfNeeded: (error as NSError).code)
-                if USBTransferResult.isAcceptableShortTransfer(ioStatus: code, bytesTransferred: bytesTransferred, shortNotOk: false) {
-                    return .ok(Data(bytes: buffer.bytes, count: max(0, min(bytesTransferred, buffer.length))))
-                }
-                return .fail(Self.linuxErrno(code))
             }
+            return .fail(-16)
         } else {
-            let outBuf = data.map { NSMutableData(data: $0) }
-            do {
-                try Self.runObjCGuarded {
-                    try dev.__send(request, data: outBuf, bytesTransferred: &bytesTransferred, completionTimeout: 5.0)
+            let outBuf: NSMutableData? = (clampedLength > 0 ? data.flatMap { $0.isEmpty ? nil : NSMutableData(data: $0) } : nil)
+            for attempt in 0..<2 {
+                bytesTransferred = 0
+                do {
+                    try Self.runObjCGuarded {
+                        try dev.__send(request, data: outBuf, bytesTransferred: &bytesTransferred, completionTimeout: 5.0)
+                    }
+                    return .ok(Data(), actualLength: UInt32(max(0, bytesTransferred)))
+                } catch {
+                    let code = Int32(truncatingIfNeeded: (error as NSError).code)
+                    if attempt == 0 && USBTransferResult.isTransientControlBusy(code) {
+                        Thread.sleep(forTimeInterval: 0.015)
+                        continue
+                    }
+                    return .fail(Self.linuxErrno(code))
                 }
-                return .ok(Data(), actualLength: UInt32(max(0, bytesTransferred)))
-            } catch {
-                return .fail(Self.linuxErrno(Int32(truncatingIfNeeded: (error as NSError).code)))
             }
+            return .fail(-16)
         }
     }
 
@@ -566,6 +656,9 @@ public final class IOUSBHostSession: USBDeviceTransport {
         shouldAbort: (() -> Bool)?
     ) -> USBTransferResult {
         let epAddr: UInt8 = direction == 1 ? (endpoint | 0x80) : (endpoint & 0x7F)
+        guard pauseCoordinator.waitIfPaused(epAddr, timeout: 2.0, shouldAbort: { self.isAborted(shouldAbort) }) else {
+            return .fail(-104)   // ECONNRESET
+        }
         guard let pipe = resolvePipe(endpointAddress: epAddr) else {
             return .fail(-19)   // ENODEV: no such pipe
         }

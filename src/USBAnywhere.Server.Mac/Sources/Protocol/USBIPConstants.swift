@@ -46,4 +46,8 @@ public enum USBIPConstants {
     // MARK: - Buffer Sizes
     public static let maxBusIdLength: Int = 32
     public static let maxPathLength: Int  = 256
+    public static let maxTransferBufferLength: UInt32 = 1_048_576
+    public static let maxIsoPackets: UInt32 = 1024
+    public static let maxDevlistDevices: UInt32 = 128
+    public static let maxInterfacesPerDevice: UInt8 = 32
 }

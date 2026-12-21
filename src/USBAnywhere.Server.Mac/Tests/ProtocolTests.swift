@@ -547,6 +547,80 @@ final class ProtocolTests: XCTestCase {
         XCTAssertEqual(USBTransferResult.effectivePollIntervalMs(endpointType: 3, bInterval: 4, highSpeed: true), 1.0)
         XCTAssertEqual(USBTransferResult.effectivePollIntervalMs(endpointType: 3, bInterval: 8, highSpeed: false), 8.0)
         XCTAssertEqual(USBTransferResult.effectivePollIntervalMs(endpointType: 2, bInterval: 8, highSpeed: true), 0.0)
+        XCTAssertEqual(USBTransferResult.effectivePollIntervalUs(endpointType: 3, bInterval: 1, highSpeed: true), 125.0)
+        XCTAssertEqual(USBTransferResult.effectivePollIntervalUs(endpointType: 3, bInterval: 4, highSpeed: true), 1000.0)
+        XCTAssertEqual(USBTransferResult.effectivePollIntervalUs(endpointType: 3, bInterval: 16, highSpeed: true), 4_096_000.0)
+        XCTAssertEqual(USBTransferResult.sanitizeHighSpeedInterval(0), 1)
+        XCTAssertEqual(USBTransferResult.sanitizeHighSpeedInterval(200), 16)
+        XCTAssertTrue(USBTransferResult.isTransientControlBusy(Int32(bitPattern: 0xE00002D5)))
+        XCTAssertTrue(USBTransferResult.isTransientControlBusy(Int32(bitPattern: 0xE00002D8)))
+        XCTAssertEqual(USBTransferResult.mapIOReturnToLinuxErrno(Int32(bitPattern: 0xE00002D5)), -16)
+        XCTAssertEqual(USBTransferResult.mapIOReturnToLinuxErrno(Int32(bitPattern: 0xE00002D8)), -11)
+
+        // EP0 must never be paused when a data endpoint pauses.
+        let pause = EndpointPauseCoordinator()
+        pause.pauseEndpoint(0x00)
+        pause.pauseEndpoint(0x80)
+        XCTAssertFalse(pause.isEndpointPaused(0x00))
+        XCTAssertFalse(pause.isEndpointPaused(0x80))
+        pause.pauseEndpoint(0x81)
+        XCTAssertTrue(pause.isEndpointPaused(0x81))
+        XCTAssertFalse(pause.isEndpointPaused(0x00))
+        let resumeQueue = DispatchQueue(label: "test.pause.resume")
+        resumeQueue.asyncAfter(deadline: .now() + 0.02) {
+            pause.resumeEndpoint(0x81)
+        }
+        XCTAssertTrue(pause.waitIfPaused(0x81, timeout: 1.0))
+
+        // Fragmented 1-byte TCP stream reassembly and strict bounds checks.
+        let streamBuf = FragmentedStreamBuffer()
+        let outPayload = Data([0xAA, 0xBB, 0xCC, 0xDD])
+        let rawSubmit = ByteBuffer()
+        rawSubmit.writeUInt32(USBIPConstants.cmdSubmit)
+        rawSubmit.writeUInt32(77) // seqnum
+        rawSubmit.writeUInt32(1)  // devid
+        rawSubmit.writeUInt32(USBIPConstants.dirOut)
+        rawSubmit.writeUInt32(2)  // ep
+        rawSubmit.writeUInt32(0)  // flags
+        rawSubmit.writeUInt32(UInt32(outPayload.count))
+        rawSubmit.writeUInt32(0)  // startFrame
+        rawSubmit.writeUInt32(0)  // numPackets
+        rawSubmit.writeUInt32(0)  // interval
+        rawSubmit.writeData(Data(repeating: 0, count: 8)) // setup
+        rawSubmit.writeData(outPayload)
+
+        for byte in rawSubmit.rawData {
+            streamBuf.append(Data([byte]))
+        }
+        let headerChunk = streamBuf.takeExact(48)
+        XCTAssertNotNil(headerChunk)
+        let hBuf = ByteBuffer(data: headerChunk!)
+        XCTAssertEqual(hBuf.readUInt32(), USBIPConstants.cmdSubmit)
+        let decoded = USBIPPackets.CmdSubmit.decode(from: hBuf)
+        XCTAssertNotNil(decoded)
+        XCTAssertEqual(decoded?.seqnum, 77)
+        XCTAssertEqual(streamBuf.takeExact(Int(decoded!.transferBufferLength)), outPayload)
+
+        // Negative length readData must return nil safely, and empty DEVLIST must be 12 bytes.
+        XCTAssertNil(ByteBuffer(data: Data([1, 2, 3])).readData(length: -1))
+        let emptyDevlist = USBIPPackets.encodeDevlistReply(devices: [])
+        XCTAssertEqual(emptyDevlist.count, 12)
+        let devlistHeader = USBIPPackets.decodeDevlistHeader(from: ByteBuffer(data: emptyDevlist))
+        XCTAssertEqual(devlistHeader?.deviceCount, 0)
+        XCTAssertFalse(USBIPPackets.CmdSubmit.isValidBounds(transferBufferLength: USBIPConstants.maxTransferBufferLength + 1, direction: 0, numberOfPackets: 0))
+        XCTAssertFalse(USBIPPackets.CmdSubmit.isValidBounds(transferBufferLength: 64, direction: 2, numberOfPackets: 0))
+        XCTAssertFalse(USBIPPackets.CmdSubmit.isValidBounds(transferBufferLength: 64, direction: 1, numberOfPackets: 2048))
+
+        // Synthetic High-Speed HID descriptor uses bInterval=4 (1ms / 1000Hz on HS).
+        let hsHid = USBDeviceInfo(
+            busId: "1-9", path: "/dev/hs", busNum: 1, devNum: 9,
+            speed: USBIPConstants.speedHigh, idVendor: 0x346E, idProduct: 0x0001,
+            bcdDevice: 0x0100, bDeviceClass: 0, bDeviceSubClass: 0, bDeviceProtocol: 0,
+            bConfigurationValue: 1, bNumConfigurations: 1,
+            interfaces: [USBInterfaceInfo(interfaceClass: 0x03, interfaceSubClass: 0, interfaceProtocol: 0)]
+        )
+        let cfg = URBHandler(device: hsHid).createConfigurationDescriptor()
+        XCTAssertEqual(cfg.last, 4)
 
         let sessionReg = ActiveSessionRegistry()
         let g1 = SocketLifecycleGuard(fd: -1)

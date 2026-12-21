@@ -173,4 +173,13 @@ final class DiscoveryTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: exported) }
         XCTAssertTrue(FileManager.default.fileExists(atPath: exported.path))
     }
+
+    func testLoginAgentPlistAndNotificationGuard() {
+        let plist = LaunchdService.generateLoginAgentPlistContent(executablePath: "/Applications/USBAnywhere Server.app/Contents/MacOS/usbanywhere-server-mac")
+        XCTAssertTrue(plist.contains(LaunchdService.loginAgentLabel))
+        XCTAssertTrue(plist.contains("<key>LimitLoadToSessionType</key>"))
+        XCTAssertTrue(plist.contains("<string>Aqua</string>"))
+        XCTAssertFalse(MacNotificationService.canDeliverInCurrentProcess)
+        MacNotificationService.notify(title: "Test", body: "Safe no-op", enabled: true)
+    }
 }

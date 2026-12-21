@@ -79,7 +79,7 @@ public final class ByteBuffer {
     }
     
     public func readData(length: Int) -> Data? {
-        guard offset + length <= data.count else { return nil }
+        guard length >= 0, length <= data.count - offset else { return nil }
         let sub = data.subdata(in: offset..<(offset + length))
         offset += length
         return sub
@@ -117,7 +117,23 @@ public enum USBIPPackets {
         }
         return buf.rawData
     }
-    
+
+    /// Decodes and validates an OP_REP_DEVLIST header, enforcing device count bounds.
+    public static func decodeDevlistHeader(from buf: ByteBuffer) -> (version: UInt16, opcode: UInt16, status: UInt32, deviceCount: UInt32)? {
+        guard let version = buf.readUInt16(),
+              let opcode = buf.readUInt16(),
+              let status = buf.readUInt32(),
+              let deviceCount = buf.readUInt32() else {
+            return nil
+        }
+        guard version == USBIPConstants.protocolVersion,
+              opcode == USBIPConstants.opRepDevlist,
+              deviceCount <= USBIPConstants.maxDevlistDevices else {
+            return nil
+        }
+        return (version, opcode, status, deviceCount)
+    }
+
     /// Encodes OP_REP_IMPORT response
     public static func encodeImportReply(device: USBDeviceInfo?, status: UInt32 = USBIPConstants.statusOk) -> Data {
         let buf = ByteBuffer()
@@ -163,6 +179,24 @@ public enum USBIPPackets {
         public let interval: UInt32
         public let setup: Data // 8 bytes
         public let transferBuffer: Data
+
+        public static func isValidDirection(_ direction: UInt32) -> Bool {
+            direction == USBIPConstants.dirOut || direction == USBIPConstants.dirIn
+        }
+
+        public static func isValidIsoPacketCount(_ count: UInt32) -> Bool {
+            count == 0 || count == UInt32.max || count <= USBIPConstants.maxIsoPackets
+        }
+
+        public static func isValidBounds(
+            transferBufferLength: UInt32,
+            direction: UInt32,
+            numberOfPackets: UInt32
+        ) -> Bool {
+            isValidDirection(direction) &&
+                transferBufferLength <= USBIPConstants.maxTransferBufferLength &&
+                isValidIsoPacketCount(numberOfPackets)
+        }
         
         public static func decode(from buf: ByteBuffer) -> CmdSubmit? {
             guard let seqnum = buf.readUInt32(),
@@ -232,5 +266,28 @@ public enum USBIPPackets {
             buf.writeData(data.prefix(Int(actualLength)))
         }
         return buf.rawData
+    }
+}
+
+/// Incremental TCP stream accumulator that reassembles fragmented USB/IP headers and payloads.
+public final class FragmentedStreamBuffer {
+    private var buffer = Data()
+
+    public init() {}
+
+    public var bufferedBytes: Int { buffer.count }
+
+    public func append(_ chunk: Data) {
+        if !chunk.isEmpty {
+            buffer.append(chunk)
+        }
+    }
+
+    public func takeExact(_ count: Int) -> Data? {
+        guard count >= 0, buffer.count >= count else { return nil }
+        if count == 0 { return Data() }
+        let out = Data(buffer.prefix(count))
+        buffer.removeFirst(count)
+        return out
     }
 }

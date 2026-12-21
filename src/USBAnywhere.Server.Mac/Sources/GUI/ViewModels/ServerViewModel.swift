@@ -23,6 +23,11 @@ public final class ServerViewModel: ObservableObject {
     @Published public var autoBindCount: Int = 0
     @Published public var serverPort: UInt16 = 3240
     @Published public var showingSettings: Bool = false
+    @Published public var showNotifications: Bool {
+        didSet {
+            UserDefaults.standard.set(showNotifications, forKey: "ShowNotifications")
+        }
+    }
     @Published public var currentLanguage: String {
         didSet {
             UserDefaults.standard.set(currentLanguage, forKey: "AppLanguage")
@@ -35,6 +40,11 @@ public final class ServerViewModel: ObservableObject {
     public init() {
         let savedLang = UserDefaults.standard.string(forKey: "AppLanguage")
         self.currentLanguage = MacAppLocalization.resolveLanguage(saved: savedLang)
+        if UserDefaults.standard.object(forKey: "ShowNotifications") == nil {
+            self.showNotifications = true
+        } else {
+            self.showNotifications = UserDefaults.standard.bool(forKey: "ShowNotifications")
+        }
         detectPrimaryIP()
         refreshDevices()
         startDiscoveryServices()
@@ -78,6 +88,11 @@ public final class ServerViewModel: ObservableObject {
         }
         isServerActive = true
         appendLog("✅ USBAnywhere Server active on TCP port \(port) (Control API: 3241)")
+        MacNotificationService.notify(
+            title: "USBAnywhere Server",
+            body: "Listening on TCP port \(port)",
+            enabled: showNotifications
+        )
     }
 
     public func stopServer() {
@@ -85,6 +100,11 @@ public final class ServerViewModel: ObservableObject {
         server = nil
         isServerActive = false
         appendLog("🛑 USBAnywhere Server stopped")
+        MacNotificationService.notify(
+            title: "USBAnywhere Server",
+            body: "Server stopped",
+            enabled: showNotifications
+        )
     }
 
     public func toggleServer() {

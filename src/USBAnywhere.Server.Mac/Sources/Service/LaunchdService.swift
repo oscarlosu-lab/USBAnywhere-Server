@@ -10,6 +10,63 @@ public enum LaunchdService {
     public static let plistPath = "/Library/LaunchDaemons/com.usbanywhere.server.plist"
     public static let binaryPath = "/usr/local/bin/usbanywhere-server-mac"
     public static let logPath = "/var/log/usbanywhere-server.log"
+    public static let loginAgentLabel = "com.usbanywhere.server.gui"
+
+    public static var loginAgentPlistPath: String {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        return "\(home)/Library/LaunchAgents/\(loginAgentLabel).plist"
+    }
+
+    public static func generateLoginAgentPlistContent(executablePath: String = binaryPath) -> String {
+        return """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+        <plist version="1.0">
+        <dict>
+            <key>Label</key>
+            <string>\(loginAgentLabel)</string>
+            <key>ProgramArguments</key>
+            <array>
+                <string>\(executablePath)</string>
+                <string>gui</string>
+            </array>
+            <key>RunAtLoad</key>
+            <true/>
+            <key>LimitLoadToSessionType</key>
+            <string>Aqua</string>
+        </dict>
+        </plist>
+        """
+    }
+
+    public static func isLoginItemInstalled() -> Bool {
+        FileManager.default.fileExists(atPath: loginAgentPlistPath)
+    }
+
+    public static func installLoginItem(executablePath: String? = nil) -> Bool {
+        let exec = executablePath ?? CommandLine.arguments.first ?? binaryPath
+        let dir = (loginAgentPlistPath as NSString).deletingLastPathComponent
+        do {
+            try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+            let content = generateLoginAgentPlistContent(executablePath: exec)
+            try content.write(toFile: loginAgentPlistPath, atomically: true, encoding: .utf8)
+            _ = runCommand("/bin/launchctl", args: ["load", "-w", loginAgentPlistPath])
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    public static func uninstallLoginItem() -> Bool {
+        guard FileManager.default.fileExists(atPath: loginAgentPlistPath) else { return true }
+        _ = runCommand("/bin/launchctl", args: ["unload", loginAgentPlistPath])
+        do {
+            try FileManager.default.removeItem(atPath: loginAgentPlistPath)
+            return true
+        } catch {
+            return false
+        }
+    }
     
     public static func generatePlistContent() -> String {
         return """

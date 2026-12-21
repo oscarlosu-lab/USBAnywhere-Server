@@ -272,7 +272,9 @@ public final class URBHandler {
                 body.append(UInt8(0x81 + idx)) // bEndpointAddress (IN)
                 body.append(0x03) // bmAttributes (Interrupt)
                 body.append(contentsOf: [0x40, 0x00]) // wMaxPacketSize (64 bytes)
-                body.append(1)    // bInterval (1ms = 1000Hz polling)
+                // HS uses 2^(bInterval-1)*125us (4 => 1ms / 1000Hz); FS/LS uses linear ms (1 => 1ms)
+                let hidInterval: UInt8 = device.speed >= USBIPConstants.speedHigh ? 4 : 1
+                body.append(hidInterval) // bInterval
             } else {
                 // Bulk IN Endpoint (7 bytes)
                 body.append(7)
