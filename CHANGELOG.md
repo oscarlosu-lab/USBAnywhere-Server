@@ -1,5 +1,12 @@
 # CHANGELOG - USBAnywhere Server
 
+## [3.6.1] - 2026-12-21
+### Added & Hardened
+- Added zero-allocation `UsbipWireGuard` for strict header/payload bounds, empty `OP_REP_DEVLIST` encoding, High-Speed `bInterval` microframe math, and fragmented stream reads.
+- Hardened macOS Swift server: `EINTR` retry and bounds checks in `readExact`, negative-length guard in `ByteBuffer.readData`, `EndpointPauseCoordinator` keeping EP0 control transfers unblocked during endpoint pauses, transient `kIOReturnBusy`/`NotReady` control retry, asynchronous pipe aborts, and HS HID `bInterval=4` (1000 Hz).
+- Added macOS LaunchAgent login-item toggle, safe `.app`-guarded `MacNotificationService`, `.app` bundle packaging with conditional Developer ID signing/notarization in CI (ad-hoc fallback when secrets are absent).
+- Replaced hardcoded Windows Server toast attribution with dynamic assembly version and updated `Microsoft.Windows.CsWin32` to `0.3.382`.
+
 ## [3.6.0] - 2026-12-16
 
 ### Added & Hardened
