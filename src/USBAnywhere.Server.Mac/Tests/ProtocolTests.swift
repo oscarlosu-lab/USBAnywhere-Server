@@ -616,7 +616,7 @@ final class ProtocolTests: XCTestCase {
             busId: "1-9", path: "/dev/hs", busNum: 1, devNum: 9,
             speed: USBIPConstants.speedHigh, idVendor: 0x346E, idProduct: 0x0001,
             bcdDevice: 0x0100, bDeviceClass: 0, bDeviceSubClass: 0, bDeviceProtocol: 0,
-            bConfigurationValue: 1, bNumConfigurations: 1,
+            bConfigurationValue: 1, bNumConfigurations: 1, bNumInterfaces: 1,
             interfaces: [USBInterfaceInfo(interfaceClass: 0x03, interfaceSubClass: 0, interfaceProtocol: 0)]
         )
         let cfg = URBHandler(device: hsHid).createConfigurationDescriptor()
