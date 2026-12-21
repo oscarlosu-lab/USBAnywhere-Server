@@ -7,7 +7,9 @@ import UserNotifications
 /// running inside a real .app bundle, avoiding crashes in CLI and unit-test contexts.
 public enum MacNotificationService {
     public static var canDeliverInCurrentProcess: Bool {
-        guard let bundleId = Bundle.main.bundleIdentifier, !bundleId.isEmpty else {
+        guard Bundle.main.bundleURL.pathExtension == "app",
+              let bundleId = Bundle.main.bundleIdentifier,
+              !bundleId.isEmpty else {
             return false
         }
         return true
