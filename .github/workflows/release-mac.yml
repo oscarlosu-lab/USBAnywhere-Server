@@ -2,6 +2,11 @@ name: Release macOS Server Universal Binary
 
 on:
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Target release tag (optional, defaults to ref name)'
+        required: false
+        default: ''
   push:
     tags:
       - 'v*'
@@ -15,11 +20,13 @@ jobs:
     name: Build Native macOS Universal Binary & Attach to Release
     permissions:
       contents: write
-    runs-on: macos-latest
+    runs-on: macos-15
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.tag || github.ref }}
 
       - name: Compile Native Swift Server Daemon & GUI (Release)
         run: |
@@ -36,7 +43,7 @@ jobs:
           APPLE_NOTARY_TEAM_ID: ${{ secrets.APPLE_NOTARY_TEAM_ID }}
           APPLE_NOTARY_PASSWORD: ${{ secrets.APPLE_NOTARY_PASSWORD }}
         run: |
-          TAG="${{ github.ref_name }}"
+          TAG="${{ inputs.tag || github.ref_name }}"
           VERSION="${TAG#v}"
           cd src/USBAnywhere.Server.Mac
           mkdir -p ../../dist
@@ -103,14 +110,14 @@ jobs:
       - name: Upload Artifacts to Workflow Run
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: USBAnywhere-Server-macOS-${{ github.ref_name }}
+          name: USBAnywhere-Server-macOS-${{ inputs.tag || github.ref_name }}
           path: dist/*
 
       - name: Publish to GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          RELEASE_TAG="${{ github.ref_name }}"
+          RELEASE_TAG="${{ inputs.tag || github.ref_name }}"
           PRE_FLAG=""
           if [[ "${RELEASE_TAG}" == *-* ]]; then
             PRE_FLAG="--prerelease"
