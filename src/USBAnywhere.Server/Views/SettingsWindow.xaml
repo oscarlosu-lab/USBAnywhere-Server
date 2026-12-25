@@ -119,6 +119,16 @@
                          Foreground="{DynamicResource TextPrimary}"
                          BorderBrush="{DynamicResource AccentColor}"
                          ToolTip="Leave empty for all interfaces (0.0.0.0) or enter a specific LAN/VPN IP"/>
+                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                    <TextBlock x:Name="lblUsbipPort" Text="USB/IP TCP port:" VerticalAlignment="Center"
+                               Foreground="{DynamicResource TextPrimary}" FontSize="12"/>
+                    <TextBox x:Name="txtUsbipPort" Width="80" Margin="10,0,0,0" Padding="6,3"
+                             Text="3240" TextAlignment="Center"
+                             Background="{DynamicResource BgSecondary}"
+                             Foreground="{DynamicResource TextPrimary}"
+                             BorderBrush="{DynamicResource AccentColor}"
+                             ToolTip="1024-65535 (default: 3240)"/>
+                </StackPanel>
                 <CheckBox x:Name="chkTlsTunnel" Content="Enable TLS Encrypted Tunnel (Port 3243)" Margin="0,8,0,0"/>
                 
                 <!-- ADVANCED -->

@@ -53,6 +53,7 @@ public partial class SettingsWindow : Window
         btnFirewall.Content = _localization.GetText("btn_firewall", _currentLanguage);
         lblBindAddress.Text = _localization.GetText("lbl_bind_address", _currentLanguage);
         txtBindAddress.ToolTip = _localization.GetText("hint_bind_address", _currentLanguage);
+        lblUsbipPort.Text = _localization.GetText("lbl_usbip_port", _currentLanguage);
         chkTlsTunnel.Content = _localization.GetText("chk_tls_tunnel", _currentLanguage);
 
         secAdvanced.Text = _localization.GetText("sec_advanced", _currentLanguage);
@@ -85,6 +86,7 @@ public partial class SettingsWindow : Window
 
         UpdateFirewallStatus(FirewallService.IsRuleConfigured() || settings.FirewallConfigured);
         txtBindAddress.Text = settings.BindAddress ?? "";
+        txtUsbipPort.Text = (settings.UsbipPort is >= 1024 and <= 65535 ? settings.UsbipPort : 3240).ToString();
         chkTlsTunnel.IsChecked = settings.TlsTunnelEnabled;
 
         txtRefreshInterval.Text = settings.RefreshIntervalSeconds.ToString();
@@ -121,6 +123,18 @@ public partial class SettingsWindow : Window
             return;
         }
         settings.BindAddress = candidateBind is "0.0.0.0" or "any" or "*" ? "" : candidateBind;
+        if (!int.TryParse((txtUsbipPort.Text ?? "").Trim(), out int customPort) ||
+            customPort < 1024 || customPort > 65535 ||
+            customPort == 3241 || customPort == settings.TlsPort)
+        {
+            System.Windows.MessageBox.Show(
+                _localization.GetText("err_invalid_usbip_port", _currentLanguage),
+                _localization.GetText("settings_title", _currentLanguage),
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+            return;
+        }
+        settings.UsbipPort = customPort;
         settings.TlsTunnelEnabled = chkTlsTunnel.IsChecked ?? false;
 
         if (int.TryParse(txtRefreshInterval.Text, out int interval) && interval >= 1 && interval <= 60)

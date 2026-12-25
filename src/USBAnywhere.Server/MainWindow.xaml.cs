@@ -34,6 +34,7 @@ public partial class MainWindow : Window
     private readonly UpdateService _updateService;
     private readonly DiscoveryResponderService _discoveryService;
     private readonly TlsTunnelService _tlsTunnelService;
+    private TcpPortForwarderService? _portForwarderService;
     private readonly LocalizationService _localization;
     private readonly DispatcherTimer _refreshTimer;
     private readonly ObservableCollection<LocalUsbDevice> _deviceCollection = new();
@@ -64,6 +65,7 @@ public partial class MainWindow : Window
         {
             _tlsTunnelService.Start();
         }
+        SyncPortForwarderWithSettings();
         _discoveryService = new DiscoveryResponderService(
             _usbipdService,
             () => Dispatcher.InvokeAsync(RefreshDeviceListAsync),
@@ -262,7 +264,8 @@ public partial class MainWindow : Window
             : _localization.GetText("badge_installed", _currentLanguage);
 
         _primaryIp = GetLocalIPv4Address();
-        txtServerIp.Text = $"IP: {_primaryIp}:3240";
+        int effectivePort = SettingsService.Current.UsbipPort is >= 1024 and <= 65535 ? SettingsService.Current.UsbipPort : 3240;
+        txtServerIp.Text = $"IP: {_primaryIp}:{effectivePort}";
     }
 
     private static string GetLocalIPv4Address()
@@ -305,12 +308,19 @@ public partial class MainWindow : Window
         App.TryRestartAsAdmin();
     }
 
+    private string GetServerConnectEndpoint()
+    {
+        int p = SettingsService.Current.UsbipPort is >= 1024 and <= 65535 ? SettingsService.Current.UsbipPort : 3240;
+        return p == 3240 ? _primaryIp : $"{_primaryIp}:{p}";
+    }
+
     private void IpBadge_Click(object sender, MouseButtonEventArgs e)
     {
         try
         {
-            System.Windows.Clipboard.SetText(_primaryIp);
-            AddLocalizedLog("log_ip_copied", _primaryIp);
+            var endpoint = GetServerConnectEndpoint();
+            System.Windows.Clipboard.SetText(endpoint);
+            AddLocalizedLog("log_ip_copied", endpoint);
         }
         catch (Exception ex)
         {
@@ -555,7 +565,8 @@ public partial class MainWindow : Window
     {
         try
         {
-            System.Windows.Clipboard.SetText(_primaryIp);
+            var endpoint = GetServerConnectEndpoint();
+            System.Windows.Clipboard.SetText(endpoint);
         }
         catch (Exception ex)
         {
@@ -629,7 +640,12 @@ public partial class MainWindow : Window
             if (!string.Equals(previousBind, SettingsService.Current.BindAddress, StringComparison.OrdinalIgnoreCase))
             {
                 _discoveryService.Restart();
+                _portForwarderService?.Dispose();
+                _portForwarderService = null;
             }
+            SyncPortForwarderWithSettings();
+            int effectivePort = SettingsService.Current.UsbipPort is >= 1024 and <= 65535 ? SettingsService.Current.UsbipPort : 3240;
+            txtServerIp.Text = $"IP: {_primaryIp}:{effectivePort}";
             if (SettingsService.Current.TlsTunnelEnabled && !_tlsTunnelService.IsRunning)
             {
                 _tlsTunnelService.Start();
@@ -645,6 +661,35 @@ public partial class MainWindow : Window
     {
         var interval = Math.Clamp(SettingsService.Current.RefreshIntervalSeconds, 1, 60);
         _refreshTimer.Interval = TimeSpan.FromSeconds(interval);
+    }
+
+    private void SyncPortForwarderWithSettings()
+    {
+        int port = SettingsService.Current.UsbipPort is >= 1024 and <= 65535 ? SettingsService.Current.UsbipPort : 3240;
+        if (port == 3240)
+        {
+            if (_portForwarderService != null)
+            {
+                _portForwarderService.Dispose();
+                _portForwarderService = null;
+            }
+            return;
+        }
+
+        if (_portForwarderService == null || !_portForwarderService.IsRunning || _portForwarderService.ListenPort != port)
+        {
+            _portForwarderService?.Dispose();
+            try
+            {
+                _portForwarderService = new TcpPortForwarderService(port, 3240);
+                _portForwarderService.Start();
+            }
+            catch (Exception ex)
+            {
+                LogService.Error($"Failed to start custom USB/IP port forwarder on port {port}: {ex.Message}");
+                _portForwarderService = null;
+            }
+        }
     }
 
     private async void BtnExportLog_Click(object sender, RoutedEventArgs e)
@@ -1094,6 +1139,8 @@ public partial class MainWindow : Window
         _usbipdService.Dispose();
         _discoveryService.Dispose();
         _tlsTunnelService.Dispose();
+        _portForwarderService?.Dispose();
+        _portForwarderService = null;
 
         if (_notifyIcon != null)
         {
