@@ -92,7 +92,7 @@ public partial class SettingsWindow : Window
         txtRefreshInterval.Text = settings.RefreshIntervalSeconds.ToString();
     }
 
-    private void SaveSettings()
+    private bool SaveSettings()
     {
         var settings = SettingsService.Current;
 
@@ -116,11 +116,14 @@ public partial class SettingsWindow : Window
         if (!SecurityHelper.IsValidBindAddress(candidateBind))
         {
             System.Windows.MessageBox.Show(
+                this,
                 _localization.GetText("err_invalid_bind_address", _currentLanguage),
                 _localization.GetText("settings_title", _currentLanguage),
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);
-            return;
+            txtBindAddress.Focus();
+            txtBindAddress.SelectAll();
+            return false;
         }
         settings.BindAddress = candidateBind is "0.0.0.0" or "any" or "*" ? "" : candidateBind;
         if (!int.TryParse((txtUsbipPort.Text ?? "").Trim(), out int customPort) ||
@@ -128,11 +131,14 @@ public partial class SettingsWindow : Window
             customPort == 3241 || customPort == settings.TlsPort)
         {
             System.Windows.MessageBox.Show(
+                this,
                 _localization.GetText("err_invalid_usbip_port", _currentLanguage),
                 _localization.GetText("settings_title", _currentLanguage),
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);
-            return;
+            txtUsbipPort.Focus();
+            txtUsbipPort.SelectAll();
+            return false;
         }
         settings.UsbipPort = customPort;
         settings.TlsTunnelEnabled = chkTlsTunnel.IsChecked ?? false;
@@ -144,6 +150,7 @@ public partial class SettingsWindow : Window
 
         SettingsService.Save();
         StartupService.SyncWithSettings();
+        return true;
     }
 
     private void UpdateFirewallStatus(bool configured)
@@ -290,7 +297,8 @@ public partial class SettingsWindow : Window
 
     private void BtnSave_Click(object sender, RoutedEventArgs e)
     {
-        SaveSettings();
+        if (!SaveSettings())
+            return;
         DialogResult = true;
         Close();
     }
