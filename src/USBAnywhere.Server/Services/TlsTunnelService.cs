@@ -103,6 +103,26 @@ public sealed class TlsTunnelService : IDisposable
         }
     }
 
+    public static void ConfigureTunnelSocket(TcpClient client)
+    {
+        client.NoDelay = true;
+        client.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.KeepAlive, true);
+        try
+        {
+            client.Client.SetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveTime, 20);
+            client.Client.SetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveInterval, 5);
+            client.Client.SetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveRetryCount, 3);
+        }
+        catch (SocketException)
+        {
+            // Platform may not support custom TCP keep-alive intervals.
+        }
+        catch (PlatformNotSupportedException)
+        {
+            // Platform may not support custom TCP keep-alive intervals.
+        }
+    }
+
     private async Task HandleClientAsync(TcpClient client, CancellationToken ct)
     {
         bool acquired = false;
@@ -113,20 +133,25 @@ public sealed class TlsTunnelService : IDisposable
                 acquired = await _connLimit.WaitAsync(TimeSpan.FromSeconds(2), ct);
                 if (!acquired) return;
 
-                client.NoDelay = true;
+                ConfigureTunnelSocket(client);
                 using var hsCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 hsCts.CancelAfter(10000);
                 using var ssl = new SslStream(client.GetStream(), leaveInnerStreamOpen: false);
+                ssl.ReadTimeout = 10000;
+                ssl.WriteTimeout = 10000;
                 await ssl.AuthenticateAsServerAsync(new SslServerAuthenticationOptions
                 {
                     ServerCertificate = _certificate,
                     ClientCertificateRequired = false,
                     EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13,
-                    CertificateRevocationCheckMode = X509RevocationMode.NoCheck
+                    CertificateRevocationCheckMode = X509RevocationMode.NoCheck,
+                    AllowRenegotiation = false
                 }, hsCts.Token);
+                ssl.ReadTimeout = Timeout.Infinite;
+                ssl.WriteTimeout = Timeout.Infinite;
 
                 using var upstream = new TcpClient();
-                upstream.NoDelay = true;
+                ConfigureTunnelSocket(upstream);
                 await upstream.ConnectAsync(IPAddress.Loopback, _targetPort, hsCts.Token);
                 using var upStream = upstream.GetStream();
 

@@ -92,7 +92,12 @@ public final class USBIPServer {
         // Ensure Dynamic Control API (TCP 3241), UDP Discovery (UDP 3241), and Bonjour mDNS are active
         ControlServer.shared.start()
         DiscoveryResponder.shared.start()
-        BonjourPublisher.shared.start(port: Int(port))
+        BonjourPublisher.shared.start(
+            port: Int(port),
+            hasAudioDevice: IOKitDeviceManager.shared.enumerateDevices().contains {
+                $0.bDeviceClass == 0x01 || $0.interfaces.contains(where: { $0.interfaceClass == 0x01 })
+            }
+        )
 
         emitLog("🌐 USBAnywhere Server (macOS v3.6.1) listening on 0.0.0.0:\(port)")
         emitLog("⚡ Dynamic Control API & Discovery active on TCP/UDP port 3241")
@@ -303,7 +308,14 @@ public final class USBIPServer {
         let writeLock = NSLock()
         let cancelRegistry = CancelRegistry()
         let maxPendingURBs = 128
+        let maxPendingPerEndpoint = 32
         let maxPendingBytes = 8 * 1024 * 1024
+        let replyWriter = BoundedReplyWriter(
+            maxQueued: 256,
+            enqueueTimeout: 5.0,
+            writeHandler: { self.writeExact(fd: fd, data: $0) },
+            onFailure: { socketGuard.interrupt() }
+        )
 
         func sendUnlinkReply(
             seqnum: UInt32,
@@ -324,12 +336,12 @@ public final class USBIPServer {
             // USB/IP spec: -ECONNRESET (-104) when the URB was cancelled while in flight, 0 if already completed.
             retBuf.writeInt32(target != nil ? -104 : 0)
             retBuf.writeData(Data(repeating: 0, count: 24))
-            return (writeExact(fd: fd, data: retBuf.rawData), target)
+            return (replyWriter.enqueue(retBuf.rawData), target)
         }
 
         /// Writes a reply unless CMD_UNLINK for `seqnum` already arrived. The cancel check and
-        /// the write share one critical section, so an unlink can never slip in between
-        /// "not cancelled" and the bytes reaching the socket.
+        /// the enqueue share one critical section, so an unlink can never slip in between
+        /// "not cancelled" and the bytes entering the bounded writer queue.
         func reply(_ data: Data, seqnum: UInt32) -> Bool {
             writeLock.lock()
             defer { writeLock.unlock() }
@@ -337,7 +349,7 @@ public final class USBIPServer {
                 emitLog("⏹️ Dropped RET_SUBMIT for unlinked seq=\(seqnum)")
                 return true
             }
-            return writeExact(fd: fd, data: data)
+            return replyWriter.enqueue(data)
         }
 
         emitLog("⚡ Active URB streaming session started for [\(device.busId)]")
@@ -374,14 +386,16 @@ public final class USBIPServer {
                     guard readExact(fd: fd, count: Int(cmd.numberOfPackets) * 16) != nil else { break }
                 }
 
+                let epByte = UInt8(fullCmd.ep & 0xFF)
                 if cancelRegistry.inFlightCount >= maxPendingURBs ||
+                    cancelRegistry.inFlightCount(ep: epByte, direction: fullCmd.direction) >= maxPendingPerEndpoint ||
                     cancelRegistry.inFlightBytes + Int(fullCmd.transferBufferLength) > maxPendingBytes {
                     let eagainReply = USBIPPackets.encodeRetSubmit(
                         seqnum: fullCmd.seqnum, devid: fullCmd.devid, direction: fullCmd.direction,
                         ep: fullCmd.ep, status: -11, actualLength: 0
                     )
                     writeLock.lock()
-                    let ok = writeExact(fd: fd, data: eagainReply)
+                    let ok = replyWriter.enqueue(eagainReply)
                     writeLock.unlock()
                     if !ok { break }
                     continue
@@ -391,7 +405,7 @@ public final class USBIPServer {
                 // arrives while the transfer is queued is still matched.
                 guard cancelRegistry.register(
                     fullCmd.seqnum,
-                    ep: UInt8(fullCmd.ep & 0xFF),
+                    ep: epByte,
                     direction: fullCmd.direction,
                     byteCost: Int(fullCmd.transferBufferLength)
                 ) else {
@@ -400,7 +414,7 @@ public final class USBIPServer {
                         ep: fullCmd.ep, status: -32, actualLength: 0
                     )
                     writeLock.lock()
-                    let ok = writeExact(fd: fd, data: dupReply)
+                    let ok = replyWriter.enqueue(dupReply)
                     writeLock.unlock()
                     if !ok { break }
                     continue
@@ -448,6 +462,7 @@ public final class USBIPServer {
             _ = group.wait(timeout: .now() + 5)
         }
         cancelRegistry.clear()
+        replyWriter.close()
         emitLog("🛑 URB streaming session ended for [\(device.busId)]")
     }
     
@@ -639,6 +654,7 @@ internal final class EndpointQueuePool {
 internal final class CancelRegistry {
     private let lock = NSLock()
     private var inFlight: [UInt32: (ep: UInt8, direction: UInt32, byteCost: Int)] = [:]
+    private var inFlightPerPipe: [UInt64: Int] = [:]
     private var cancelled: Set<UInt32> = []
     private var _inFlightBytes: Int = 0
 
@@ -648,10 +664,28 @@ internal final class CancelRegistry {
         return inFlight.count
     }
 
+    func inFlightCount(ep: UInt8, direction: UInt32) -> Int {
+        let key = EndpointQueuePool.pipeKey(ep: UInt32(ep), direction: direction)
+        lock.lock()
+        defer { lock.unlock() }
+        return inFlightPerPipe[key] ?? 0
+    }
+
     var inFlightBytes: Int {
         lock.lock()
         defer { lock.unlock() }
         return _inFlightBytes
+    }
+
+    private func decrementPipeCount(ep: UInt8, direction: UInt32) {
+        let key = EndpointQueuePool.pipeKey(ep: UInt32(ep), direction: direction)
+        if let count = inFlightPerPipe[key] {
+            if count <= 1 {
+                inFlightPerPipe.removeValue(forKey: key)
+            } else {
+                inFlightPerPipe[key] = count - 1
+            }
+        }
     }
 
     /// Called before a CMD_SUBMIT is dispatched. Returns false if `seqnum` is already in flight.
@@ -664,6 +698,8 @@ internal final class CancelRegistry {
         }
         let safeCost = max(0, byteCost)
         inFlight[seqnum] = (ep, direction, safeCost)
+        let key = EndpointQueuePool.pipeKey(ep: UInt32(ep), direction: direction)
+        inFlightPerPipe[key, default: 0] += 1
         _inFlightBytes += safeCost
         return true
     }
@@ -690,6 +726,7 @@ internal final class CancelRegistry {
         defer { lock.unlock() }
         guard cancelled.remove(seqnum) != nil else { return false }
         if let entry = inFlight.removeValue(forKey: seqnum) {
+            decrementPipeCount(ep: entry.ep, direction: entry.direction)
             _inFlightBytes = max(0, _inFlightBytes - entry.byteCost)
         }
         return true
@@ -700,6 +737,7 @@ internal final class CancelRegistry {
         lock.lock()
         defer { lock.unlock() }
         if let entry = inFlight.removeValue(forKey: seqnum) {
+            decrementPipeCount(ep: entry.ep, direction: entry.direction)
             _inFlightBytes = max(0, _inFlightBytes - entry.byteCost)
         }
         return cancelled.remove(seqnum) != nil
@@ -708,8 +746,137 @@ internal final class CancelRegistry {
     func clear() {
         lock.lock()
         inFlight.removeAll()
+        inFlightPerPipe.removeAll()
         cancelled.removeAll()
         _inFlightBytes = 0
         lock.unlock()
+    }
+}
+
+/// Decouples socket writes from URB worker threads using a bounded FIFO queue and enqueue timeout,
+/// so a slow reader cannot stall per-endpoint processing indefinitely.
+internal final class BoundedReplyWriter {
+    private let maxQueued: Int
+    private let enqueueTimeout: TimeInterval
+    private let writeHandler: (Data) -> Bool
+    private let onFailure: () -> Void
+    private let condition = NSCondition()
+    private let workerQueue = DispatchQueue(label: "com.usbanywhere.reply.writer")
+    private let doneGroup = DispatchGroup()
+    private var queue: [Data] = []
+    private var head: Int = 0
+    private var closed: Bool = false
+    private var failed: Bool = false
+    private var started: Bool = false
+
+    init(
+        maxQueued: Int = 256,
+        enqueueTimeout: TimeInterval = 5.0,
+        writeHandler: @escaping (Data) -> Bool,
+        onFailure: @escaping () -> Void = {}
+    ) {
+        self.maxQueued = max(1, maxQueued)
+        self.enqueueTimeout = max(0.05, enqueueTimeout)
+        self.writeHandler = writeHandler
+        self.onFailure = onFailure
+        startLocked()
+    }
+
+    private func startLocked() {
+        started = true
+        doneGroup.enter()
+        workerQueue.async {
+            self.drainLoop()
+            self.doneGroup.leave()
+        }
+    }
+
+    private var queuedCount: Int {
+        queue.count - head
+    }
+
+    func enqueue(_ data: Data) -> Bool {
+        let deadline = Date().addingTimeInterval(enqueueTimeout)
+        var invokeFailure = false
+        condition.lock()
+        while queuedCount >= maxQueued && !closed && !failed {
+            if !condition.wait(until: deadline) {
+                if queuedCount >= maxQueued && !closed && !failed {
+                    failed = true
+                    queue.removeAll(keepingCapacity: false)
+                    head = 0
+                    invokeFailure = true
+                    condition.broadcast()
+                }
+                break
+            }
+        }
+        if closed || failed {
+            condition.unlock()
+            if invokeFailure {
+                onFailure()
+            }
+            return false
+        }
+        queue.append(data)
+        condition.signal()
+        condition.unlock()
+        return true
+    }
+
+    private func drainLoop() {
+        while true {
+            condition.lock()
+            while queuedCount == 0 && !closed && !failed {
+                condition.wait()
+            }
+            if failed || (closed && queuedCount == 0) {
+                queue.removeAll(keepingCapacity: false)
+                head = 0
+                condition.broadcast()
+                condition.unlock()
+                return
+            }
+            let next = queue[head]
+            head += 1
+            if head >= queue.count {
+                queue.removeAll(keepingCapacity: false)
+                head = 0
+            } else if head >= 64 && head * 2 >= queue.count {
+                queue.removeFirst(head)
+                head = 0
+            }
+            condition.signal()
+            condition.unlock()
+
+            if !writeHandler(next) {
+                condition.lock()
+                failed = true
+                queue.removeAll(keepingCapacity: false)
+                head = 0
+                condition.broadcast()
+                condition.unlock()
+                onFailure()
+                return
+            }
+        }
+    }
+
+    func close(waitTimeout: TimeInterval = 2.0) {
+        condition.lock()
+        let wasStarted = started
+        if closed {
+            condition.unlock()
+            if wasStarted {
+                _ = doneGroup.wait(timeout: .now() + waitTimeout)
+            }
+            return
+        }
+        closed = true
+        condition.broadcast()
+        condition.unlock()
+        if wasStarted {
+            _ = doneGroup.wait(timeout: .now() + waitTimeout)
+        }
     }
 }

@@ -709,4 +709,112 @@ final class ProtocolTests: XCTestCase {
         XCTAssertEqual(devices[0]["has_serial"] as? Bool, true)
         XCTAssertEqual(devices[0]["is_steam"] as? Bool, true)
     }
+
+    func testCancelRegistryPerEndpointQuotaIsolatesOtherEndpoints() {
+        let registry = CancelRegistry()
+        for seq: UInt32 in 1...32 {
+            XCTAssertTrue(registry.register(seq, ep: 0x02, direction: USBIPConstants.dirOut, byteCost: 64))
+        }
+        XCTAssertEqual(registry.inFlightCount(ep: 0x02, direction: USBIPConstants.dirOut), 32)
+        XCTAssertEqual(registry.inFlightCount(ep: 0x81, direction: USBIPConstants.dirIn), 0)
+        XCTAssertTrue(registry.register(100, ep: 0x81, direction: USBIPConstants.dirIn, byteCost: 64))
+        XCTAssertEqual(registry.inFlightCount(ep: 0x81, direction: USBIPConstants.dirIn), 1)
+        XCTAssertEqual(registry.inFlightCount, 33)
+
+        XCTAssertFalse(registry.complete(1))
+        XCTAssertEqual(registry.inFlightCount(ep: 0x02, direction: USBIPConstants.dirOut), 31)
+        XCTAssertNotNil(registry.cancel(2))
+        XCTAssertTrue(registry.consumeIfCancelled(2))
+        XCTAssertEqual(registry.inFlightCount(ep: 0x02, direction: USBIPConstants.dirOut), 30)
+
+        registry.clear()
+        XCTAssertEqual(registry.inFlightCount, 0)
+        XCTAssertEqual(registry.inFlightCount(ep: 0x02, direction: USBIPConstants.dirOut), 0)
+        XCTAssertEqual(registry.inFlightCount(ep: 0x81, direction: USBIPConstants.dirIn), 0)
+    }
+
+    func testBoundedReplyWriterPreservesOrderAndFailsOnTimeout() {
+        let lock = NSLock()
+        var received: [Data] = []
+        let writer = BoundedReplyWriter(maxQueued: 8, enqueueTimeout: 1.0, writeHandler: { data in
+            lock.lock()
+            received.append(data)
+            lock.unlock()
+            return true
+        })
+        for i in 0..<20 {
+            XCTAssertTrue(writer.enqueue(Data([UInt8(i)])))
+        }
+        writer.close(waitTimeout: 2.0)
+        XCTAssertEqual(received.count, 20)
+        XCTAssertEqual(received.map { $0[0] }, Array(0..<20).map { UInt8($0) })
+
+        let releaseGate = DispatchSemaphore(value: 0)
+        let failureExp = expectation(description: "writer reports failure on enqueue timeout")
+        let stalled = BoundedReplyWriter(
+            maxQueued: 1,
+            enqueueTimeout: 0.1,
+            writeHandler: { _ in
+                _ = releaseGate.wait(timeout: .now() + 2.0)
+                return true
+            },
+            onFailure: {
+                failureExp.fulfill()
+            }
+        )
+        XCTAssertTrue(stalled.enqueue(Data([1])))
+        XCTAssertTrue(stalled.enqueue(Data([2])))
+        XCTAssertFalse(stalled.enqueue(Data([3])))
+        wait(for: [failureExp], timeout: 2.0)
+        releaseGate.signal()
+        stalled.close(waitTimeout: 2.0)
+    }
+
+    func testBenignHidControlStallAndInterfacePauseRetryHelpers() {
+        let pipeStalled = Int32(bitPattern: 0xE0005000)
+        let legacyStalled = Int32(bitPattern: 0xE000404F)
+        let aborted = Int32(bitPattern: 0xE00002EB)
+
+        XCTAssertTrue(USBTransferResult.isBenignHidControlStall(bmRequestType: 0x21, bRequest: 0x0A, ioStatus: pipeStalled))
+        XCTAssertTrue(USBTransferResult.isBenignHidControlStall(bmRequestType: 0x21, bRequest: 0x0B, ioStatus: legacyStalled))
+        XCTAssertFalse(USBTransferResult.isBenignHidControlStall(bmRequestType: 0x21, bRequest: 0x09, ioStatus: pipeStalled))
+        XCTAssertFalse(USBTransferResult.isBenignHidControlStall(bmRequestType: 0x00, bRequest: 0x0A, ioStatus: pipeStalled))
+        XCTAssertFalse(USBTransferResult.isBenignHidControlStall(bmRequestType: 0x21, bRequest: 0x0A, ioStatus: aborted))
+
+        XCTAssertTrue(USBTransferResult.shouldRetryAfterInterfacePause(ioStatus: aborted, wasPaused: true, shouldAbort: false, attempt: 0))
+        XCTAssertFalse(USBTransferResult.shouldRetryAfterInterfacePause(ioStatus: aborted, wasPaused: false, shouldAbort: false, attempt: 0))
+        XCTAssertFalse(USBTransferResult.shouldRetryAfterInterfacePause(ioStatus: aborted, wasPaused: true, shouldAbort: true, attempt: 0))
+        XCTAssertFalse(USBTransferResult.shouldRetryAfterInterfacePause(ioStatus: aborted, wasPaused: true, shouldAbort: false, attempt: 1))
+        XCTAssertFalse(USBTransferResult.shouldRetryAfterInterfacePause(ioStatus: pipeStalled, wasPaused: true, shouldAbort: false, attempt: 0))
+    }
+
+    func testHidIdleRateTrackerDurationAndDuplicateSuppression() {
+        let tracker = HidIdleRateTracker()
+        let idleReport = Data([0, 0, 0, 0])
+        let activeReport = Data([0, 0, 0x04, 0])
+
+        tracker.recordSetIdle(interface: 0, wValue: 0x0500) // 5 * 4ms = 20ms
+        XCTAssertEqual(tracker.idleIntervalMs(for: 0), 20)
+        XCTAssertFalse(tracker.shouldSuppressDuplicateIdleReport(interface: 0, report: idleReport, nowMs: 100))
+        XCTAssertTrue(tracker.shouldSuppressDuplicateIdleReport(interface: 0, report: idleReport, nowMs: 110))
+        XCTAssertFalse(tracker.shouldSuppressDuplicateIdleReport(interface: 0, report: idleReport, nowMs: 120))
+        XCTAssertFalse(tracker.shouldSuppressDuplicateIdleReport(interface: 0, report: activeReport, nowMs: 125))
+        XCTAssertFalse(tracker.shouldSuppressDuplicateIdleReport(interface: 0, report: activeReport, nowMs: 126))
+
+        tracker.recordSetIdle(interface: 1, wValue: 0x0000) // indefinite
+        XCTAssertEqual(tracker.idleIntervalMs(for: 1), 0)
+        XCTAssertFalse(tracker.shouldSuppressDuplicateIdleReport(interface: 1, report: idleReport, nowMs: 100))
+        XCTAssertTrue(tracker.shouldSuppressDuplicateIdleReport(interface: 1, report: idleReport, nowMs: 5000))
+    }
+
+    func testBonjourPublisherTXTRecordAudioMetadata() {
+        let base = BonjourPublisher.buildTXTRecord(version: "3.6.1", hasAudioDevice: false)
+        XCTAssertEqual(String(data: base["proto"] ?? Data(), encoding: .utf8), "usbip")
+        XCTAssertEqual(String(data: base["version"] ?? Data(), encoding: .utf8), "3.6.1")
+        XCTAssertEqual(String(data: base["platform"] ?? Data(), encoding: .utf8), "macOS")
+        XCTAssertNil(base["audio"])
+
+        let withAudio = BonjourPublisher.buildTXTRecord(version: "3.6.1", hasAudioDevice: true)
+        XCTAssertEqual(String(data: withAudio["audio"] ?? Data(), encoding: .utf8), "1")
+    }
 }

@@ -14,16 +14,24 @@ public final class BonjourPublisher: NSObject, NetServiceDelegate {
         super.init()
     }
 
-    public func start(port: Int = 3240) {
+    public static func buildTXTRecord(version: String, hasAudioDevice: Bool) -> [String: Data] {
+        var txtDict: [String: Data] = [
+            "proto": "usbip".data(using: .utf8)!,
+            "version": version.data(using: .utf8)!,
+            "platform": "macOS".data(using: .utf8)!
+        ]
+        if hasAudioDevice {
+            txtDict["audio"] = "1".data(using: .utf8)!
+        }
+        return txtDict
+    }
+
+    public func start(port: Int = 3240, hasAudioDevice: Bool = false) {
         let hostName = Host.current().localizedName ?? ProcessInfo.processInfo.hostName
         let serviceName = "USBAnywhere (\(hostName))"
         netService = NetService(domain: "local.", type: "_usbanywhere._tcp.", name: serviceName, port: Int32(port))
         
-        let txtDict: [String: Data] = [
-            "proto": "usbip".data(using: .utf8)!,
-            "version": "3.5.8".data(using: .utf8)!,
-            "platform": "macOS".data(using: .utf8)!
-        ]
+        let txtDict = Self.buildTXTRecord(version: "3.6.1", hasAudioDevice: hasAudioDevice)
         let txtData = NetService.data(fromTXTRecord: txtDict)
         netService?.setTXTRecord(txtData)
         netService?.delegate = self

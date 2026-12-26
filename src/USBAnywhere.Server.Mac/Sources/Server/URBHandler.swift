@@ -6,9 +6,62 @@
 
 import Foundation
 
+/// Tracks HID SET_IDLE intervals per interface and suppresses unchanged all-zero idle reports
+/// on synthetic streams until the configured idle interval expires.
+public final class HidIdleRateTracker {
+    private let lock = NSLock()
+    private var idleIntervalsMs: [UInt8: Int] = [:]
+    private var lastReports: [UInt8: Data] = [:]
+    private var lastSentMs: [UInt8: UInt64] = [:]
+
+    public init() {}
+
+    public func recordSetIdle(interface: UInt8, wValue: UInt16) {
+        let durationMs = Int(wValue >> 8) * 4
+        lock.lock()
+        idleIntervalsMs[interface] = durationMs
+        lock.unlock()
+    }
+
+    public func idleIntervalMs(for interface: UInt8) -> Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return idleIntervalsMs[interface] ?? 0
+    }
+
+    public func shouldSuppressDuplicateIdleReport(interface: UInt8, report: Data, nowMs: UInt64) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+
+        let isAllZero = report.allSatisfy { $0 == 0 }
+        guard let prev = lastReports[interface], let prevMs = lastSentMs[interface] else {
+            lastReports[interface] = report
+            lastSentMs[interface] = nowMs
+            return false
+        }
+
+        if report != prev || !isAllZero {
+            lastReports[interface] = report
+            lastSentMs[interface] = nowMs
+            return false
+        }
+
+        let interval = idleIntervalsMs[interface] ?? 0
+        if interval <= 0 {
+            return true
+        }
+        if nowMs >= prevMs && (nowMs - prevMs) < UInt64(interval) {
+            return true
+        }
+        lastSentMs[interface] = nowMs
+        return false
+    }
+}
+
 public final class URBHandler {
     private let device: USBDeviceInfo
     private let transport: USBDeviceTransport?
+    private let hidIdleTracker = HidIdleRateTracker()
 
     public init(device: USBDeviceInfo, transport: USBDeviceTransport? = nil) {
         self.device = device
@@ -127,7 +180,12 @@ public final class URBHandler {
         let bmRequestType = setup[0]
         let bRequest = setup[1]
         let wValue = UInt16(setup[2]) | (UInt16(setup[3]) << 8)
+        let wIndex = UInt16(setup[4]) | (UInt16(setup[5]) << 8)
         let wLength = UInt16(setup[6]) | (UInt16(setup[7]) << 8)
+
+        if bmRequestType == 0x21 && bRequest == 0x0A {
+            hidIdleTracker.recordSetIdle(interface: UInt8(wIndex & 0xFF), wValue: wValue)
+        }
         
         // Standard Device/Interface GET_DESCRIPTOR (0x80 or 0x81, bRequest == 0x06)
         if (bmRequestType == 0x80 || bmRequestType == 0x81) && bRequest == 0x06 {

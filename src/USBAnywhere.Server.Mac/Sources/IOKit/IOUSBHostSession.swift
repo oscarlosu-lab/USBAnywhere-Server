@@ -51,6 +51,22 @@ public struct USBTransferResult {
         return u == 0xE00002D5 || u == 0xE00002D8 // kIOReturnBusy / kIOReturnNotReady
     }
 
+    public static func isBenignHidControlStall(bmRequestType: UInt8, bRequest: UInt8, ioStatus: Int32) -> Bool {
+        let u = UInt32(bitPattern: ioStatus)
+        return bmRequestType == 0x21 &&
+            (bRequest == 0x0A || bRequest == 0x0B) &&
+            (u == 0xE0005000 || u == 0xE000404F)
+    }
+
+    public static func shouldRetryAfterInterfacePause(
+        ioStatus: Int32,
+        wasPaused: Bool,
+        shouldAbort: Bool,
+        attempt: Int
+    ) -> Bool {
+        attempt == 0 && wasPaused && !shouldAbort && UInt32(bitPattern: ioStatus) == 0xE00002EB
+    }
+
     public static func isAcceptableShortTransfer(ioStatus: Int32, bytesTransferred: Int, shortNotOk: Bool = false) -> Bool {
         UInt32(bitPattern: ioStatus) == ioReturnUnderrun && bytesTransferred >= 0 && !shortNotOk
     }
@@ -453,6 +469,24 @@ public final class IOUSBHostSession: USBDeviceTransport {
             if let p = pipes.removeValue(forKey: addr) {
                 pipesToAbort.append(p)
             }
+        }
+        lock.unlock()
+
+        for addr in epAddrs {
+            pauseCoordinator.pauseEndpoint(addr)
+        }
+        defer {
+            indexInterfaceEndpoints(intf)
+            for addr in epAddrs {
+                pauseCoordinator.resumeEndpoint(addr)
+            }
+        }
+        for pipe in pipesToAbort {
+            try? Self.runObjCGuarded { try pipe.__abort(with: .synchronous) }
+        }
+
+        lock.lock()
+        for addr in epAddrs {
             endpointTypes.removeValue(forKey: addr)
             endpointMaxPacketSizes.removeValue(forKey: addr)
             endpointIntervals.removeValue(forKey: addr)
@@ -460,22 +494,22 @@ public final class IOUSBHostSession: USBDeviceTransport {
         endpointsByInterface.removeValue(forKey: interfaceNumber)
         lock.unlock()
 
-        for addr in epAddrs {
-            pauseCoordinator.pauseEndpoint(addr)
-        }
-        defer {
-            for addr in epAddrs {
-                pauseCoordinator.resumeEndpoint(addr)
+        for attempt in 0..<2 {
+            do {
+                try Self.runObjCGuarded {
+                    try intf.selectAlternateSetting(Int(alternateSetting))
+                }
+                return true
+            } catch {
+                let code = Int32(truncatingIfNeeded: (error as NSError).code)
+                if attempt == 0 && USBTransferResult.isTransientControlBusy(code) {
+                    Thread.sleep(forTimeInterval: 0.015)
+                    continue
+                }
+                throw error
             }
         }
-        for pipe in pipesToAbort {
-            try? Self.runObjCGuarded { try pipe.__abort(with: .asynchronous) }
-        }
-        try Self.runObjCGuarded {
-            try intf.selectAlternateSetting(Int(alternateSetting))
-        }
-        indexInterfaceEndpoints(intf)
-        return true
+        return false
     }
 
 
@@ -590,6 +624,9 @@ public final class IOUSBHostSession: USBDeviceTransport {
                         Thread.sleep(forTimeInterval: 0.015)
                         continue
                     }
+                    if USBTransferResult.isBenignHidControlStall(bmRequestType: bmRequestType, bRequest: bRequest, ioStatus: code) {
+                        return .ok(Data(), actualLength: UInt32(clampedLength))
+                    }
                     return .fail(Self.linuxErrno(code))
                 }
             }
@@ -659,116 +696,141 @@ public final class IOUSBHostSession: USBDeviceTransport {
         guard pauseCoordinator.waitIfPaused(epAddr, timeout: 2.0, shouldAbort: { self.isAborted(shouldAbort) }) else {
             return .fail(-104)   // ECONNRESET
         }
-        guard let pipe = resolvePipe(endpointAddress: epAddr) else {
-            return .fail(-19)   // ENODEV: no such pipe
-        }
-        if direction == 1 {
-            guard let buf = NSMutableData(length: max(1, maxLength)) else { return .fail(-12) }
-            let sem = DispatchSemaphore(value: 0)
-            var ioStatus: IOReturn = kIOReturnError
-            var transferred: Int = 0
-            do {
-                // completionTimeout: 0 keeps idle interrupt/bulk IN URBs pending until data arrives or abort() is called.
-                try Self.runObjCGuarded {
-                    try pipe.enqueueIORequest(with: buf, completionTimeout: 0) { status, bytes in
-                        ioStatus = status
-                        transferred = bytes
-                        sem.signal()
-                    }
-                }
-                while sem.wait(timeout: .now() + 0.25) == .timedOut {
-                    if isAborted(shouldAbort) {
-                        try? Self.runObjCGuarded { try pipe.__abort(with: .synchronous) }
-                        _ = sem.wait(timeout: .now() + 1.0)
-                        return .fail(-104)   // ECONNRESET
-                    }
-                }
-                let shortNotOk = (transferFlags & USBTransferResult.urbShortNotOkFlag) != 0
-                if ioStatus == kIOReturnSuccess || UInt32(bitPattern: ioStatus) == USBTransferResult.ioReturnUnderrun {
-                    let payload = Data(bytes: buf.bytes, count: max(0, min(transferred, buf.length)))
-                    if shortNotOk && payload.count < maxLength {
-                        return USBTransferResult(data: payload, error: -121, actualLength: UInt32(payload.count))
-                    }
-                    if ioStatus == kIOReturnSuccess ||
-                        USBTransferResult.isAcceptableShortTransfer(ioStatus: ioStatus, bytesTransferred: transferred, shortNotOk: false) {
-                        return .ok(payload)
-                    }
-                }
-                return .fail(Self.linuxErrno(ioStatus))
-            } catch {
-                return .fail(Self.linuxErrno(Int32(truncatingIfNeeded: (error as NSError).code)))
+        for attempt in 0..<2 {
+            guard let pipe = resolvePipe(endpointAddress: epAddr) else {
+                return .fail(-19)   // ENODEV: no such pipe
             }
-        } else {
-            let outData = data ?? Data()
-            // Apple IOUSBHostPipe uses nil NSMutableData for Zero-Length Packets (ZLP).
-            let buf: NSMutableData? = outData.isEmpty ? nil : NSMutableData(data: outData)
-            let sem = DispatchSemaphore(value: 0)
-            var ioStatus: IOReturn = kIOReturnError
-            var transferred: Int = 0
-            do {
-                try Self.runObjCGuarded {
-                    try pipe.enqueueIORequest(with: buf, completionTimeout: 0) { status, bytes in
-                        ioStatus = status
-                        transferred = bytes
-                        sem.signal()
-                    }
-                }
-                let deadline = DispatchTime.now() + USBTransferResult.slowOutDrainTimeoutSeconds
-                while sem.wait(timeout: .now() + 0.25) == .timedOut {
-                    if isAborted(shouldAbort) {
-                        try? Self.runObjCGuarded { try pipe.__abort(with: .synchronous) }
-                        _ = sem.wait(timeout: .now() + 1.0)
-                        return .fail(-104)   // ECONNRESET
-                    }
-                    if DispatchTime.now() >= deadline {
-                        try? Self.runObjCGuarded { try pipe.__abort(with: .synchronous) }
-                        _ = sem.wait(timeout: .now() + 1.0)
-                        return .fail(-110)   // ETIMEDOUT
-                    }
-                }
-                guard ioStatus == kIOReturnSuccess else {
-                    return .fail(Self.linuxErrno(ioStatus))
-                }
-                lock.lock()
-                let epType = endpointTypes[epAddr]
-                let epMps = endpointMaxPacketSizes[epAddr]
-                lock.unlock()
-                if USBTransferResult.shouldFollowWithZeroLengthPacket(
-                    direction: direction,
-                    transferFlags: transferFlags,
-                    endpointType: epType,
-                    maxPacketSize: epMps,
-                    bytesTransferred: transferred
-                ) {
-                    let zlpSem = DispatchSemaphore(value: 0)
-                    var zlpStatus: IOReturn = kIOReturnError
+            if direction == 1 {
+                guard let buf = NSMutableData(length: max(1, maxLength)) else { return .fail(-12) }
+                let sem = DispatchSemaphore(value: 0)
+                var ioStatus: IOReturn = kIOReturnError
+                var transferred: Int = 0
+                do {
+                    // completionTimeout: 0 keeps idle interrupt/bulk IN URBs pending until data arrives or abort() is called.
                     try Self.runObjCGuarded {
-                        try pipe.enqueueIORequest(with: nil, completionTimeout: 0) { status, _ in
-                            zlpStatus = status
-                            zlpSem.signal()
+                        try pipe.enqueueIORequest(with: buf, completionTimeout: 0) { status, bytes in
+                            ioStatus = status
+                            transferred = bytes
+                            sem.signal()
                         }
                     }
-                    while zlpSem.wait(timeout: .now() + 0.25) == .timedOut {
+                    while sem.wait(timeout: .now() + 0.25) == .timedOut {
                         if isAborted(shouldAbort) {
                             try? Self.runObjCGuarded { try pipe.__abort(with: .synchronous) }
-                            _ = zlpSem.wait(timeout: .now() + 1.0)
+                            _ = sem.wait(timeout: .now() + 1.0)
+                            return .fail(-104)   // ECONNRESET
+                        }
+                    }
+                    let shortNotOk = (transferFlags & USBTransferResult.urbShortNotOkFlag) != 0
+                    if ioStatus == kIOReturnSuccess || UInt32(bitPattern: ioStatus) == USBTransferResult.ioReturnUnderrun {
+                        let payload = Data(bytes: buf.bytes, count: max(0, min(transferred, buf.length)))
+                        if shortNotOk && payload.count < maxLength {
+                            return USBTransferResult(data: payload, error: -121, actualLength: UInt32(payload.count))
+                        }
+                        if ioStatus == kIOReturnSuccess ||
+                            USBTransferResult.isAcceptableShortTransfer(ioStatus: ioStatus, bytesTransferred: transferred, shortNotOk: false) {
+                            return .ok(payload)
+                        }
+                    }
+                    if USBTransferResult.shouldRetryAfterInterfacePause(
+                        ioStatus: ioStatus,
+                        wasPaused: pauseCoordinator.isEndpointPaused(epAddr),
+                        shouldAbort: isAborted(shouldAbort),
+                        attempt: attempt
+                    ) {
+                        guard pauseCoordinator.waitIfPaused(epAddr, timeout: 2.0, shouldAbort: { self.isAborted(shouldAbort) }) else {
                             return .fail(-104)
+                        }
+                        continue
+                    }
+                    return .fail(Self.linuxErrno(ioStatus))
+                } catch {
+                    return .fail(Self.linuxErrno(Int32(truncatingIfNeeded: (error as NSError).code)))
+                }
+            } else {
+                let outData = data ?? Data()
+                // Apple IOUSBHostPipe uses nil NSMutableData for Zero-Length Packets (ZLP).
+                let buf: NSMutableData? = outData.isEmpty ? nil : NSMutableData(data: outData)
+                let sem = DispatchSemaphore(value: 0)
+                var ioStatus: IOReturn = kIOReturnError
+                var transferred: Int = 0
+                do {
+                    try Self.runObjCGuarded {
+                        try pipe.enqueueIORequest(with: buf, completionTimeout: 0) { status, bytes in
+                            ioStatus = status
+                            transferred = bytes
+                            sem.signal()
+                        }
+                    }
+                    let deadline = DispatchTime.now() + USBTransferResult.slowOutDrainTimeoutSeconds
+                    while sem.wait(timeout: .now() + 0.25) == .timedOut {
+                        if isAborted(shouldAbort) {
+                            try? Self.runObjCGuarded { try pipe.__abort(with: .synchronous) }
+                            _ = sem.wait(timeout: .now() + 1.0)
+                            return .fail(-104)   // ECONNRESET
                         }
                         if DispatchTime.now() >= deadline {
                             try? Self.runObjCGuarded { try pipe.__abort(with: .synchronous) }
-                            _ = zlpSem.wait(timeout: .now() + 1.0)
-                            return .fail(-110)
+                            _ = sem.wait(timeout: .now() + 1.0)
+                            return .fail(-110)   // ETIMEDOUT
                         }
                     }
-                    if zlpStatus != kIOReturnSuccess {
-                        return .fail(Self.linuxErrno(zlpStatus))
+                    guard ioStatus == kIOReturnSuccess else {
+                        if USBTransferResult.shouldRetryAfterInterfacePause(
+                            ioStatus: ioStatus,
+                            wasPaused: pauseCoordinator.isEndpointPaused(epAddr),
+                            shouldAbort: isAborted(shouldAbort),
+                            attempt: attempt
+                        ) {
+                            guard pauseCoordinator.waitIfPaused(epAddr, timeout: 2.0, shouldAbort: { self.isAborted(shouldAbort) }) else {
+                                return .fail(-104)
+                            }
+                            continue
+                        }
+                        return .fail(Self.linuxErrno(ioStatus))
                     }
+                    lock.lock()
+                    let epType = endpointTypes[epAddr]
+                    let epMps = endpointMaxPacketSizes[epAddr]
+                    lock.unlock()
+                    if USBTransferResult.shouldFollowWithZeroLengthPacket(
+                        direction: direction,
+                        transferFlags: transferFlags,
+                        endpointType: epType,
+                        maxPacketSize: epMps,
+                        bytesTransferred: transferred
+                    ) {
+                        let zlpSem = DispatchSemaphore(value: 0)
+                        var zlpStatus: IOReturn = kIOReturnError
+                        try Self.runObjCGuarded {
+                            try pipe.enqueueIORequest(with: nil, completionTimeout: 0) { status, _ in
+                                zlpStatus = status
+                                zlpSem.signal()
+                            }
+                        }
+                        while zlpSem.wait(timeout: .now() + 0.25) == .timedOut {
+                            if isAborted(shouldAbort) {
+                                try? Self.runObjCGuarded { try pipe.__abort(with: .synchronous) }
+                                _ = zlpSem.wait(timeout: .now() + 1.0)
+                                return .fail(-104)
+                            }
+                            if DispatchTime.now() >= deadline {
+                                try? Self.runObjCGuarded { try pipe.__abort(with: .synchronous) }
+                                _ = zlpSem.wait(timeout: .now() + 1.0)
+                                return .fail(-110)
+                            }
+                        }
+                        if zlpStatus != kIOReturnSuccess {
+                            return .fail(Self.linuxErrno(zlpStatus))
+                        }
+                    }
+                    return .ok(Data(), actualLength: UInt32(max(0, transferred)))
+                } catch {
+                    return .fail(Self.linuxErrno(Int32(truncatingIfNeeded: (error as NSError).code)))
                 }
-                return .ok(Data(), actualLength: UInt32(max(0, transferred)))
-            } catch {
-                return .fail(Self.linuxErrno(Int32(truncatingIfNeeded: (error as NSError).code)))
             }
         }
+        return .fail(-104)
     }
 
     public func abortEndpoint(endpoint: UInt8, direction: UInt32) {

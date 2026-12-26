@@ -173,6 +173,58 @@ public class LocalUsbDeviceTests
     }
 
     [Fact]
+    public async Task TlsTunnelService_ConfigureTunnelSocketAndLoopbackRoundTrip()
+    {
+        using var sample = new TcpClient();
+        TlsTunnelService.ConfigureTunnelSocket(sample);
+        Assert.True(sample.NoDelay);
+        Assert.Equal(1, sample.Client.GetSocketOption(SocketOptionLevel.Socket, SocketOptionName.KeepAlive));
+
+        var echo = new TcpListener(IPAddress.Loopback, 0);
+        echo.Start();
+        var targetPort = ((IPEndPoint)echo.LocalEndpoint).Port;
+        using var cts = new System.Threading.CancellationTokenSource(System.TimeSpan.FromSeconds(5));
+        var echoTask = Task.Run(async () =>
+        {
+            using var c = await echo.AcceptTcpClientAsync(cts.Token);
+            var buf = new byte[4];
+            var n = await c.GetStream().ReadAsync(buf, cts.Token);
+            await c.GetStream().WriteAsync(buf.AsMemory(0, n), cts.Token);
+        }, cts.Token);
+
+        try
+        {
+            using var tls = new TlsTunnelService(listenPort: 0, targetPort: targetPort, bindAddress: "127.0.0.1");
+            tls.Start();
+            using var client = new TcpClient();
+            await client.ConnectAsync(IPAddress.Loopback, tls.Port, cts.Token);
+            using var ssl = new System.Net.Security.SslStream(
+                client.GetStream(),
+                false,
+                (_, cert, _, _) => cert != null &&
+                    System.Convert.ToHexString(cert.GetCertHash(System.Security.Cryptography.HashAlgorithmName.SHA256))
+                        .ToLowerInvariant() == tls.CertificateFingerprintSha256);
+            await ssl.AuthenticateAsClientAsync(new System.Net.Security.SslClientAuthenticationOptions
+            {
+                TargetHost = "127.0.0.1",
+                EnabledSslProtocols = System.Security.Authentication.SslProtocols.Tls12 | System.Security.Authentication.SslProtocols.Tls13,
+                AllowRenegotiation = false
+            }, cts.Token);
+            var payload = new byte[] { 0x4F, 0x4B, 0x21, 0x00 };
+            await ssl.WriteAsync(payload, cts.Token);
+            var reply = new byte[4];
+            var read = await ssl.ReadAsync(reply, cts.Token);
+            Assert.Equal(4, read);
+            Assert.Equal(payload, reply);
+            await echoTask;
+        }
+        finally
+        {
+            echo.Stop();
+        }
+    }
+
+    [Fact]
     public void SessionIsolationService_EnforcesPortOwnershipAndAutoConnect()
     {
         var iso = new USBAnywhere.Server.Services.SessionIsolationService();
