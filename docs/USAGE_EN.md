@@ -37,7 +37,7 @@
 ### Steps
 
 1. Download the latest release from [GitHub Releases](https://github.com/oscarlosu-lab/USBAnywhere-Server/releases/latest)
-2. Run `USBAnywhere-Server_Setup_v3.5.8.exe` or extract `USBAnywhere-Server-v3.5.8-x64-Portable.zip`
+2. Run `USBAnywhere-Server_Setup_v3.6.1.exe` or extract `USBAnywhere-Server-v3.6.1-x64-Portable.zip`
 
 ---
 
@@ -97,3 +97,17 @@ See [Troubleshooting Guide](TROUBLESHOOTING.md) or click **⚙️ Settings → �
 - **Arch / Manjaro**: The installer no longer performs partial upgrades (`pacman -Sy`); it uses a full upgrade (`pacman -Syu`) so system libraries are never left half-updated.
 - **systemd**: The service unit recovers cleanly after restarts or crashes (`systemctl restart`).
 - **Steam Controller / Valve dongles (`28de`)**: Before binding, the server releases the `hid-steam` driver interfaces and resets the device so it leaves *lizard mode* cleanly when attached on the client.
+
+## Custom USB/IP TCP Port
+
+- **Windows Server**: open **Settings** → **USB/IP TCP port** to choose a custom listening port (default `3240`). The server opens a transparent TCP forwarder to `127.0.0.1:3240` and updates Windows Defender Firewall rules automatically while keeping discovery/control on port `3241`.
+- **Linux Server**: run `sudo usbanywhere-ctl policy port <port>` and restart the service so `usbipd` listens on the configured port (control/discovery stays on `3241`).
+- **Clients**: connect using `host:port` or `[ipv6]:port` (for example, `usb-host.local:8000` or `198.51.100.10:8000`).
+
+## Multi-User & Shared Teams
+
+For shared offices or lab setups (such as USB license dongles shared across workstations):
+
+- **Strict Shared-Only mode**: enable **Only expose explicitly shared devices** in the Windows Server **Settings** window, or run `usbanywhere-ctl policy only-shared on` on Linux (`off` to restore on-demand binding). When enabled, remote clients only see explicitly shared devices and on-demand `BIND` requests for unshared ports are rejected.
+- **Server-side nicknames**: right-click a device in the Windows Server list → **Set Nickname...**, or run `usbanywhere-ctl policy nickname <vid:pid:serial|bus:busid|vid:pid> "<Label>"` on Linux (`--clear` to remove). Nicknames are keyed by `VID:PID:Serial` when a real USB serial is available (falling back to `bus:<busid>` / `VID:PID`) and advertised automatically to every client.
+- **Occupant visibility & Request Release**: devices currently attached by another workstation display holder information and elapsed duration. Clients can send a **Request Release** prompt so the active holder can disconnect and hand over the device with one click.

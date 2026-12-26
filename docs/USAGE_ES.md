@@ -37,7 +37,7 @@
 ### Pasos
 
 1. Descarga la última versión desde [GitHub Releases](https://github.com/oscarlosu-lab/USBAnywhere-Server/releases/latest)
-2. Ejecuta el instalador `USBAnywhere-Server_Setup_v3.5.8.exe` o extrae el archivo `USBAnywhere-Server-v3.5.8-x64-Portable.zip`
+2. Ejecuta el instalador `USBAnywhere-Server_Setup_v3.6.1.exe` o extrae el archivo `USBAnywhere-Server-v3.6.1-x64-Portable.zip`
 
 ---
 
@@ -97,3 +97,17 @@ Consulta la [Guía de Solución de Problemas](TROUBLESHOOTING_ES.md) o entra en 
 - **Arch / Manjaro**: El instalador ya no hace actualizaciones parciales (`pacman -Sy`); usa una actualización completa (`pacman -Syu`) para evitar romper librerías del sistema.
 - **systemd**: La unidad del servicio se recupera limpiamente tras reinicios o fallos (`systemctl restart`).
 - **Steam Controller / dongles Valve (`28de`)**: Antes del bind, el servidor libera las interfaces del driver `hid-steam` y reinicia el dispositivo para que salga del *lizard mode* al conectarlo en el cliente.
+
+## Puerto TCP USB/IP Personalizado
+
+- **Servidor Windows**: abre **Ajustes** → **Puerto TCP USB/IP** para elegir un puerto de escucha personalizado (por defecto `3240`). El servidor abre un reenvío TCP transparente hacia `127.0.0.1:3240` y actualiza automáticamente las reglas del Firewall de Windows Defender manteniendo descubrimiento/control en el puerto `3241`.
+- **Servidor Linux**: ejecuta `sudo usbanywhere-ctl policy port <puerto>` y reinicia el servicio para que `usbipd` escuche en el puerto configurado (el plano de control sigue en `3241`).
+- **Clientes**: conéctate usando `host:port` o `[ipv6]:port` (por ejemplo, `usb-host.local:8000` o `198.51.100.10:8000`).
+
+## Uso multiusuario y equipos compartidos
+
+Para oficinas o laboratorios compartidos (por ejemplo, dongles USB de licencia usados por varios equipos):
+
+- **Modo estricto solo compartidos**: activa **Exponer solo dispositivos compartidos explícitamente** en **Ajustes** del servidor Windows, o ejecuta `usbanywhere-ctl policy only-shared on` en Linux (`off` para reactivar el enlace bajo demanda). Los clientes solo verán los dispositivos compartidos manualmente y se bloqueará el `BIND` bajo demanda sobre el resto de puertos.
+- **Alias compartidos en el servidor**: haz clic derecho en un dispositivo del servidor Windows → **Establecer alias...**, o ejecuta `usbanywhere-ctl policy nickname <vid:pid:serial|bus:busid|vid:pid> "<Etiqueta>"` en Linux (`--clear` para eliminar). Se indexan por `VID:PID:Serial` cuando el dispositivo tiene serie USB real (con fallback a `bus:<busid>` / `VID:PID`) y se envían automáticamente a todos los clientes.
+- **Visibilidad de ocupación y Solicitar liberación**: los dispositivos usados por otro puesto muestran el nombre del equipo y el tiempo de sesión. Los clientes pueden enviar un aviso de **Solicitar liberación** para que el usuario activo pueda desconectar y ceder el dispositivo en un clic.
