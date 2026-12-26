@@ -26,9 +26,15 @@ public static class FirewallService
     private const int TlsPort = 3243;
     private static readonly string NetshPath = Path.Combine(Environment.SystemDirectory, "netsh.exe");
 
-    public static string BuildTcpRuleArguments(string ruleName, string remoteIpClause, string? bindAddress = null, bool includeTlsPort = true)
+    public static string BuildTcpRuleArguments(string ruleName, string remoteIpClause, string? bindAddress = null, bool includeTlsPort = true, int usbipPort = Port)
     {
-        var ports = includeTlsPort ? $"{Port},{DiscoveryPort},{TlsPort}" : $"{Port},{DiscoveryPort}";
+        var portList = new List<int> { Port };
+        if (usbipPort is >= 1 and <= 65535 && usbipPort != Port)
+            portList.Add(usbipPort);
+        portList.Add(DiscoveryPort);
+        if (includeTlsPort && !portList.Contains(TlsPort))
+            portList.Add(TlsPort);
+        var ports = string.Join(",", portList.Distinct());
         var localIpClause = "";
         if (!string.IsNullOrWhiteSpace(bindAddress) &&
             SecurityHelper.IsValidBindAddress(bindAddress) &&
@@ -194,7 +200,7 @@ public static class FirewallService
             }
 
             var bindAddr = SettingsService.Current.BindAddress;
-            var tcpRuleArgs = BuildTcpRuleArguments(RuleName, remoteIpClause, bindAddr, includeTlsPort: true);
+            var tcpRuleArgs = BuildTcpRuleArguments(RuleName, remoteIpClause, bindAddr, includeTlsPort: true, usbipPort: SettingsService.Current.UsbipPort);
             var udpRuleArgs = BuildUdpRuleArguments(RuleNameUdp, remoteIpClause, bindAddr);
 
             bool inboundResult;

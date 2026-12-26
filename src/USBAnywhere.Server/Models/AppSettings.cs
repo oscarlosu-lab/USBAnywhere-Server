@@ -33,6 +33,7 @@ public class AppSettings
     // NETWORK
     public bool FirewallConfigured { get; set; } = false;
     public string BindAddress { get; set; } = "";
+    public int UsbipPort { get; set; } = 3240;
     public bool TlsTunnelEnabled { get; set; } = false;
     public int TlsPort { get; set; } = 3243;
 

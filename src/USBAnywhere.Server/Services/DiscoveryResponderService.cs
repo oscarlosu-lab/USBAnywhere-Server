@@ -243,7 +243,7 @@ public class DiscoveryResponderService : IDisposable
                             server_name = Environment.MachineName,
                             token = controlToken,
                             control_token = controlToken,
-                            usbip_port = 3240,
+                            usbip_port = SettingsService.Current.UsbipPort is >= 1 and <= 65535 ? SettingsService.Current.UsbipPort : 3240,
                             tls_port = SettingsService.Current.TlsPort,
                             tls_fingerprint = fp
                         }, cts.Token);
@@ -398,7 +398,8 @@ public class DiscoveryResponderService : IDisposable
                         version,
                         hostname = Environment.MachineName,
                         total_devices = devs.Count,
-                        exported_count = devs.Count(d => d.IsExported)
+                        exported_count = devs.Count(d => d.IsExported),
+                        usbip_port = SettingsService.Current.UsbipPort is >= 1 and <= 65535 ? SettingsService.Current.UsbipPort : 3240
                     }, cts.Token);
                 }
                 else
