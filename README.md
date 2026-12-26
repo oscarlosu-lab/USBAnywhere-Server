@@ -2,7 +2,7 @@
 
 🌐 **Language / Idioma:** **English** | [Español](README_ES.md)
 
-**v3.6.1** | [🌍 Official Website](https://oscarlosu-lab.github.io/USBAnywhere/) | [📦 Releases & Downloads](https://github.com/oscarlosu-lab/USBAnywhere-Server/releases/latest) | [🔗 USBAnywhere Client](https://github.com/oscarlosu-lab/USBAnywhere) | [📱 USBAnywhere Android](https://github.com/oscarlosu-lab/USBAnywhere-Android) | [💬 Reddit Community](https://www.reddit.com/r/UsbAnywhere/) | [📖 Windows Manual](docs/USAGE_EN.md) | [🍎 macOS Manual](docs/USAGE_MACOS_EN.md) | [🛠️ Troubleshooting](docs/TROUBLESHOOTING.md)
+**v3.7.0** | [🌍 Official Website](https://oscarlosu-lab.github.io/USBAnywhere/) | [📦 Releases & Downloads](https://github.com/oscarlosu-lab/USBAnywhere-Server/releases/latest) | [🔗 USBAnywhere Client](https://github.com/oscarlosu-lab/USBAnywhere) | [📱 USBAnywhere Android](https://github.com/oscarlosu-lab/USBAnywhere-Android) | [💬 Reddit Community](https://www.reddit.com/r/UsbAnywhere/) | [📖 Windows Manual](docs/USAGE_EN.md) | [🍎 macOS Manual](docs/USAGE_MACOS_EN.md) | [🛠️ Troubleshooting](docs/TROUBLESHOOTING.md)
 
 **Share local USB peripherals from Windows PCs and Apple Macs over your network — Zero hassle.**
 
@@ -34,6 +34,12 @@ Part of the **[USBAnywhere v3.0+ Open-Source Ecosystem](https://github.com/oscar
 > **Need the Client instead?** Install **[USBAnywhere](https://github.com/oscarlosu-lab/USBAnywhere)** on the Windows/Linux machine where you want to *use* the remote USB device. (Linux/Raspberry Pi hosts use `scripts/install-server.sh` from that repo; `USBAnywhere-Server` is only for **Windows & macOS** host machines, and `SnakeUSBIP` is the staging/testing branch currently migrating into **USBAnywhere**, the final production product.)
 
 ---
+
+## 🆕 What's New in v3.7.0
+
+- 🔌 **Custom USB/IP TCP Port (`#45`)**: Configure a custom USB/IP listening port in Windows Server Settings (transparent forwarder + automatic firewall rules) or `usbanywhere-ctl policy port <port>` on Linux while keeping control/discovery on port `3241`.
+- 👥 **Multi-User & Shared Teams (`#44`)**: Added Strict Shared-Only mode (`OnlyExposeSharedDevices` / `policy only-shared`), server-side device nicknames (`VID:PID:Serial` / `bus:<busid>` / `VID:PID`), occupant tracking, and the one-click **Request Release** workflow across Windows Server, Linux `usbanywhere-ctl`, and all 15 languages.
+- 🍎 **macOS Swift & TLS Hardening**: Per-endpoint URB quotas (`32`), decoupled bounded TCP reply writer (`256`), hardened `selectAlternateInterface` with synchronous abort and guaranteed endpoint re-indexing, benign HID `SET_IDLE`/`SET_PROTOCOL` stall handling, Bonjour `audio=1` TXT metadata, and TCP keep-alive + `AllowRenegotiation = false` in `TlsTunnelService` (`216/216` .NET server tests).
 
 ## 🆕 What's New in v3.6.1
 
@@ -111,7 +117,7 @@ Part of the **[USBAnywhere v3.0+ Open-Source Ecosystem](https://github.com/oscar
 
 ## 🚀 Quick Start — Windows Server
 
-1. Download `USBAnywhere-Server_Setup_v3.6.1.exe` or the portable ZIP from [USBAnywhere Server Latest Release](https://github.com/oscarlosu-lab/USBAnywhere-Server/releases/latest).
+1. Download `USBAnywhere-Server_Setup_v3.7.0.exe` or the portable ZIP from [USBAnywhere Server Latest Release](https://github.com/oscarlosu-lab/USBAnywhere-Server/releases/latest).
 2. Launch `USBAnywhere-Server.exe` normally (`asInvoker`, no forced admin prompt on startup — UAC elevation is requested on demand only for driver install/bind actions).
 3. Click **📤 Share** on any device (or **⚡ Share All**).
 4. Click the green **IP badge** in the header to copy your server IP address.
@@ -136,7 +142,7 @@ See [macOS User Guide (English)](docs/USAGE_MACOS_EN.md) / [Guía de macOS (Espa
 
 ---
 
-## 🐧 Quick Start — Linux Server & Client (`usbanywhere-ctl` v3.6.5)
+## 🐧 Quick Start — Linux Server & Client (`usbanywhere-ctl` v3.7.0)
 
 On your Linux machine or Raspberry Pi, open **Terminal** and run:
 

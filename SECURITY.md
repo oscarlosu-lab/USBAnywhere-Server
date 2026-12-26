@@ -6,9 +6,9 @@
 
 | Version | Supported | Status |
 | --- | --- | --- |
-| 3.5.8 | Yes | Latest Stable Release |
-| 3.4.x | Yes | Active Stable |
-| < 3.4 | No | Unsupported |
+| 3.7.0 | Yes | Latest Stable Release |
+| 3.6.x | Yes | Active Stable |
+| < 3.6 | No | Unsupported |
 
 ## Security Model
 - **Windows Server**: Firewall rules for USB/IP (`TCP 3240`), discovery/control (`UDP/TCP 3241`), and pinned TLS 1.3 (`TCP 3243`) are restricted to Private/Domain profiles and optional `BindAddress`, with IP whitelist enforcement, `PAIR` 6-digit lockout (5 attempts / 5-min TTL), and `SecurityHelper.IsValidBusId()` input validation.

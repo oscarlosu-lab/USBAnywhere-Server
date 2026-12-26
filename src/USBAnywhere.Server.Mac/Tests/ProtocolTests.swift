@@ -808,13 +808,13 @@ final class ProtocolTests: XCTestCase {
     }
 
     func testBonjourPublisherTXTRecordAudioMetadata() {
-        let base = BonjourPublisher.buildTXTRecord(version: "3.6.1", hasAudioDevice: false)
+        let base = BonjourPublisher.buildTXTRecord(version: "3.7.0", hasAudioDevice: false)
         XCTAssertEqual(String(data: base["proto"] ?? Data(), encoding: .utf8), "usbip")
-        XCTAssertEqual(String(data: base["version"] ?? Data(), encoding: .utf8), "3.6.1")
+        XCTAssertEqual(String(data: base["version"] ?? Data(), encoding: .utf8), "3.7.0")
         XCTAssertEqual(String(data: base["platform"] ?? Data(), encoding: .utf8), "macOS")
         XCTAssertNil(base["audio"])
 
-        let withAudio = BonjourPublisher.buildTXTRecord(version: "3.6.1", hasAudioDevice: true)
+        let withAudio = BonjourPublisher.buildTXTRecord(version: "3.7.0", hasAudioDevice: true)
         XCTAssertEqual(String(data: withAudio["audio"] ?? Data(), encoding: .utf8), "1")
     }
 }

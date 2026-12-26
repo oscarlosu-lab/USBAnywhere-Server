@@ -162,7 +162,7 @@ public struct ServerDashboardView: View {
                     Text(vm.t("app_title"))
                         .font(.system(size: 18, weight: .bold))
                         .foregroundColor(.white)
-                    Text("macOS v3.6.1")
+                    Text("macOS v3.7.0")
                         .font(.system(size: 10, weight: .bold))
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)

@@ -1,5 +1,13 @@
 # CHANGELOG - USBAnywhere Server
 
+## [3.7.0] - 2026-12-26
+
+### Added & Hardened
+- **Custom USB/IP TCP Port (`#45`)**: Added configurable listening port in Windows Server **Settings** (transparent TCP forwarder to `127.0.0.1:3240` with automatic Windows Defender Firewall updates, validated `SettingsWindow`, `STATUS`/`PAIR` `usbip_port`, clipboard `host:port`) and `usbanywhere-ctl policy port <port>` on Linux.
+- **Multi-User & Shared Teams (`#44`)**: Added `DeviceOccupancyService` and Linux control-daemon parity for **Strict Shared-Only mode** (`OnlyExposeSharedDevices` / `only-shared on|off`), server-side nicknames keyed by `VID:PID:Serial` / `bus:<busid>` / `VID:PID` (`Set Nickname...` / `policy nickname`), occupant tracking with a 15-second explicit `CLAIM` grace window, and `REQUEST_RELEASE` / `POLL_REQUESTS` / `RESPOND_RELEASE` / `RELEASE_STATUS` workflow localized across all 15 languages.
+- **macOS Swift URB Backpressure & `SetInterface` Hardening**: Added per-endpoint in-flight URB quotas (`32`) in `CancelRegistry`, decoupled `BoundedReplyWriter` (`256` queue, `5 s` timeout), synchronous pipe abort with guaranteed `defer` re-indexing and transient busy retry in `selectAlternateInterface`, interface-pause retry in `bulkOrInterruptTransfer`, benign HID `SET_IDLE`/`SET_PROTOCOL` stall handling, `HidIdleRateTracker`, and Bonjour `audio=1` TXT metadata.
+- **TLS & CI Improvements**: Added TCP keep-alive (`20/5/3`), `NoDelay`, `AllowRenegotiation = false`, and `10 s` handshake timeouts in `TlsTunnelService` (`216/216` .NET server unit tests), Linux Avahi `platform=linux` TXT record, and split path-filtered `.github/workflows/ci-macos.yml` with concurrency cancellation.
+
 ## [3.6.1] - 2026-12-21
 ### Added & Hardened
 - Added zero-allocation `UsbipWireGuard` for strict header/payload bounds, empty `OP_REP_DEVLIST` encoding, High-Speed `bInterval` microframe math, and fragmented stream reads.
