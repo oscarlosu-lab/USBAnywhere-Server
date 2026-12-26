@@ -1,0 +1,77 @@
+name: CI macOS (Swift)
+
+on:
+  push:
+    branches: [ "main" ]
+    paths:
+      - 'src/USBAnywhere.Server.Mac/**'
+      - 'tests/test_live_server_macos.py'
+      - '.github/workflows/ci-macos.yml'
+  pull_request:
+    branches: [ "main" ]
+    paths:
+      - 'src/USBAnywhere.Server.Mac/**'
+      - 'tests/test_live_server_macos.py'
+      - '.github/workflows/ci-macos.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test-macos:
+    name: Build & Unit Tests (Swift macOS Apple Silicon)
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Build & Test Swift Server
+        run: |
+          cd src/USBAnywhere.Server.Mac
+          swift build -c release
+          swift test
+
+      - name: Verify CLI Execution & IOKit Device Enumeration
+        run: |
+          cd src/USBAnywhere.Server.Mac
+          .build/release/usbanywhere-server-mac help
+          .build/release/usbanywhere-server-mac list
+          .build/release/usbanywhere-server-mac status --json
+
+      - name: Live TCP Loopback Test (Protocol Handshake on Port 3240 & 3241)
+        run: |
+          cd src/USBAnywhere.Server.Mac
+          .build/release/usbanywhere-server-mac serve --port 3240 &
+          SERVER_PID=$!
+          sleep 2
+          python3 ../../tests/test_live_server_macos.py
+          kill $SERVER_PID || true
+
+      - name: Verify Control Suite (usbanywhere-ctl) on macOS
+        run: |
+          chmod +x scripts/usbanywhere-ctl
+          python3 tests/test_control_suite.py
+          python3 scripts/usbanywhere-ctl doctor
+          python3 scripts/usbanywhere-ctl status
+
+      - name: Package macOS Universal Binary
+        run: |
+          cd src/USBAnywhere.Server.Mac
+          mkdir -p ../../dist
+          cp .build/release/usbanywhere-server-mac ../../dist/
+          cd ../../dist
+          chmod +x usbanywhere-server-mac
+          tar -czvf USBAnywhere-Server-macOS-ci.tar.gz usbanywhere-server-mac
+          shasum -a 256 usbanywhere-server-mac USBAnywhere-Server-macOS-ci.tar.gz > SHA256SUMS-macOS.txt
+
+      - name: Upload macOS Server Artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: USBAnywhere-Server-macOS-ci
+          path: dist/*
