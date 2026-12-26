@@ -1,5 +1,13 @@
 # CHANGELOG - USBAnywhere Server
 
+## [3.7.1] - 2026-12-26
+
+### Added & Fixed
+- **Universal 6-Layer USB Device Name, Revision & Class Detection**: Resolves real hardware product names independently of the Windows OS language via a single-pass SetupAPI scan (`FriendlyName` → `oem*.inf` `DeviceDesc` → bus-reported `iProduct` with `&MI_xx` composite fallback → DirectInput/Joystick OEM registry → offline `usb.ids` + `usb.ids.extra` → cleaned `usbipd` / non-generic WMI / USB-IF `CompatibleIds` class fallback).
+- **Offline `usb.ids` + `usb.ids.extra` Bundled in Windows Server (`ServerUsbIdsService`)**: Added offline database (`3,427` vendors, `20,538` products + `22,863` extra entries) to the build output and Inno Setup installer, filtering out generic placeholder entries.
+- **Hardware Revision (`Rev`) & Icon/Type Accuracy**: Extracts `REV_xxxx` from `HardwareIds` and keeps `Revision` and `UsbClassCategory` synced on refresh. Fixed RGB/LED controllers (`AURA LED Controller`) no longer matching as Game Controllers, added `\bkb\b` / `\bmic\b` / `\bcam\b` / `Display` heuristics, and added USB-IF `CompatibleIds` fallback (`USB\Class_XX`) with exact prefix matching (`275/275` .NET server tests).
+- **macOS Universal Build (`macos-15-intel`)**: Builds true Universal binaries (`arm64` + `x86_64`) reliably without arm64 runner queue timeouts.
+
 ## [3.7.0] - 2026-12-26
 
 ### Added & Hardened
