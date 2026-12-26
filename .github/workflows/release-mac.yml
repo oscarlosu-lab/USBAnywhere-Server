@@ -20,7 +20,7 @@ jobs:
     name: Build Native macOS Universal Binary & Attach to Release
     permissions:
       contents: write
-    runs-on: macos-15
+    runs-on: macos-15-intel
 
     steps:
       - name: Checkout repository
@@ -31,8 +31,10 @@ jobs:
       - name: Compile Native Swift Server Daemon & GUI (Release)
         run: |
           cd src/USBAnywhere.Server.Mac
-          swift build -c release
           swift test
+          swift build -c release --arch arm64 --arch x86_64
+          BIN_DIR="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)"
+          lipo -info "$BIN_DIR/usbanywhere-server-mac"
 
       - name: Package Universal Binary, App Bundle & Tarball
         env:
@@ -46,8 +48,9 @@ jobs:
           TAG="${{ inputs.tag || github.ref_name }}"
           VERSION="${TAG#v}"
           cd src/USBAnywhere.Server.Mac
+          BIN_DIR="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)"
           mkdir -p ../../dist
-          cp .build/release/usbanywhere-server-mac ../../dist/
+          cp "$BIN_DIR/usbanywhere-server-mac" ../../dist/
           cd ../../dist
           chmod +x usbanywhere-server-mac
 

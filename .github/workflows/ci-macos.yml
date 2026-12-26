@@ -24,8 +24,8 @@ concurrency:
 
 jobs:
   build-and-test-macos:
-    name: Build & Unit Tests (Swift macOS Apple Silicon)
-    runs-on: macos-15
+    name: Build & Unit Tests (Swift macOS 15)
+    runs-on: macos-15-intel
 
     steps:
       - name: Checkout repository
