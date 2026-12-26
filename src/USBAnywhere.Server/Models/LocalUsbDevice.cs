@@ -26,6 +26,24 @@ public class LocalUsbDevice : INotifyPropertyChanged
     private string _serial = "";
     private string _clientIp = "";
     private string _holderDisplay = "";
+    private Services.UsbDeviceCategory _usbClassCategory = Services.UsbDeviceCategory.Unknown;
+
+    public Services.UsbDeviceCategory UsbClassCategory
+    {
+        get => _usbClassCategory;
+        set
+        {
+            if (_usbClassCategory != value)
+            {
+                _usbClassCategory = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(Icon));
+                OnPropertyChanged(nameof(TypeName));
+                OnPropertyChanged(nameof(LocalizedTypeName));
+                OnPropertyChanged(nameof(DisplayName));
+            }
+        }
+    }
 
     public string Nickname
     {
@@ -170,6 +188,11 @@ public class LocalUsbDevice : INotifyPropertyChanged
             {
                 _name = value;
                 OnPropertyChanged();
+                OnPropertyChanged(nameof(EffectiveName));
+                OnPropertyChanged(nameof(Icon));
+                OnPropertyChanged(nameof(TypeName));
+                OnPropertyChanged(nameof(LocalizedTypeName));
+                OnPropertyChanged(nameof(FullTooltip));
                 OnPropertyChanged(nameof(DisplayName));
             }
         }
@@ -187,6 +210,7 @@ public class LocalUsbDevice : INotifyPropertyChanged
                 OnPropertyChanged(nameof(Icon));
                 OnPropertyChanged(nameof(TypeName));
                 OnPropertyChanged(nameof(LocalizedTypeName));
+                OnPropertyChanged(nameof(FullTooltip));
             }
         }
     }
@@ -231,12 +255,28 @@ public class LocalUsbDevice : INotifyPropertyChanged
         }
     }
 
+    private string ClassificationText =>
+        string.IsNullOrWhiteSpace(_name) ? _description :
+        string.IsNullOrWhiteSpace(_description) ? _name :
+        $"{_name} {_description}";
+
     public string VidPid => $"{VendorId:X4}:{ProductId:X4}";
-    public string Icon => Services.DeviceIconHelper.GetIcon(VendorId, ProductId, Description);
-    public string TypeName => Services.DeviceIconHelper.GetTypeName(VendorId, ProductId, Description);
-    public string LocalizedTypeName => Services.DeviceIconHelper.GetLocalizedTypeName(VendorId, ProductId, Description, _currentLanguage);
+    public string Icon => Services.DeviceIconHelper.GetIcon(VendorId, ProductId, ClassificationText, _usbClassCategory);
+    public string TypeName => Services.DeviceIconHelper.GetTypeName(VendorId, ProductId, ClassificationText, _usbClassCategory);
+    public string LocalizedTypeName => Services.DeviceIconHelper.GetLocalizedTypeName(VendorId, ProductId, ClassificationText, _currentLanguage, _usbClassCategory);
     public string EffectiveName => string.IsNullOrWhiteSpace(_nickname) ? _name : _nickname;
-    public string FullTooltip => string.IsNullOrWhiteSpace(_nickname) ? $"{_description} ({VidPid})" : $"{_nickname} — {_description} ({VidPid})";
+    public string FullTooltip
+    {
+        get
+        {
+            if (!string.IsNullOrWhiteSpace(_nickname))
+                return $"{_nickname} — {(string.IsNullOrWhiteSpace(_name) ? _description : _name)} ({VidPid})";
+            if (!string.IsNullOrWhiteSpace(_name) && !string.IsNullOrWhiteSpace(_description) &&
+                !_description.Contains(_name, StringComparison.OrdinalIgnoreCase))
+                return $"{_name} — {_description} ({VidPid})";
+            return $"{(string.IsNullOrWhiteSpace(_description) ? _name : _description)} ({VidPid})";
+        }
+    }
     public string DisplayName => $"{Icon} {EffectiveName}";
 
     private static readonly Services.LocalizationService s_localization = new();

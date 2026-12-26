@@ -234,4 +234,146 @@ public class LocalUsbDeviceTests
         Assert.False(USBAnywhere.Server.Services.SessionIsolationService.EvaluateAutoConnect(false, true));
         Assert.True(USBAnywhere.Server.Services.SessionIsolationService.EvaluateAutoConnect(false, false));
     }
+
+    [Theory]
+    [InlineData("Wireless Gaming Headset, Dispositivo de entrada USB", "Wireless Gaming Headset")]
+    [InlineData("Dispositivo de entrada USB", "")]
+    [InlineData("Dispositivo de entrada USB, MS USB Display", "MS USB Display")]
+    [InlineData("AURA LED Controller, Dispositivo de entrada USB", "AURA LED Controller")]
+    [InlineData("Realtek Bluetooth 4.2 Adapter", "Realtek Bluetooth 4.2 Adapter")]
+    [InlineData("TONOR TD510 Air S Mic, Dispositivo de entrada USB", "TONOR TD510 Air S Mic")]
+    [InlineData("Creative Live! Cam Sync V3, Creative Live! Cam Sync V3 Mic", "Creative Live! Cam Sync V3")]
+    public void UsbipdService_CleanUsbipdDescription_StripsGenericsAndCollapsesChildren(string raw, string expected)
+    {
+        Assert.Equal(expected, UsbipdService.CleanUsbipdDescription(raw));
+    }
+
+    [Fact]
+    public void UsbipdService_ResolveBestDeviceName_PrioritizesSpecificNamesOverGenericWmi()
+    {
+        // Specific usbipd name wins even if WMI returned a longer generic label
+        Assert.Equal(
+            "Wireless Gaming Headset",
+            UsbipdService.ResolveBestDeviceName("Wireless Gaming Headset, Dispositivo de entrada USB", "USB Composite Device", "Dispositivo de entrada USB"));
+
+        // BusReported rescues all-generic HID devices
+        Assert.Equal("USB Keyboard", UsbipdService.ResolveBestDeviceName("Dispositivo de entrada USB", "USB Keyboard", "Dispositivo de entrada USB"));
+        Assert.Equal("Gaming KB", UsbipdService.ResolveBestDeviceName("Dispositivo de entrada USB", "Gaming KB", "Dispositivo de entrada USB"));
+        Assert.Equal("USB GAMING MOUSE", UsbipdService.ResolveBestDeviceName("Dispositivo de entrada USB", "USB GAMING MOUSE", "Dispositivo de entrada USB"));
+
+        // Non-generic WMI fallback when usbipd and BusReported are generic
+        Assert.Equal("Custom Sensor", UsbipdService.ResolveBestDeviceName("Dispositivo de entrada USB", "USB Composite Device", "Custom Sensor"));
+    }
+
+    [Fact]
+    public void UsbipdService_ExtractRevisionFromHardwareIds_FindsFirstRevision()
+    {
+        var ids = new[]
+        {
+            @"USB\VID_0B05&PID_19AF&MI_00",
+            @"USB\VID_0B05&PID_19AF&REV_0100&MI_00"
+        };
+        Assert.Equal("0100", UsbipdService.ExtractRevisionFromHardwareIds(ids));
+        Assert.Equal("", UsbipdService.ExtractRevisionFromHardwareIds(new[] { @"USB\VID_0B05&PID_19AF" }));
+    }
+
+    [Theory]
+    [InlineData("AURA LED Controller", "💡", "RGB / LED", "Iluminación RGB")]
+    [InlineData("Gaming KB", "⌨️", "Keyboard", "Teclado")]
+    [InlineData("USB Keyboard", "⌨️", "Keyboard", "Teclado")]
+    [InlineData("USB GAMING MOUSE", "🖱️", "Mouse", "Ratón")]
+    [InlineData("TONOR TD510 Air S Mic", "🎤", "Microphone", "Micrófono")]
+    [InlineData("Creative Live! Cam Sync V3, Creative Live! Cam Sync V3 Mic", "📹", "Camera", "Cámara / Webcam")]
+    [InlineData("MS USB Display", "🖥️", "Display", "Pantalla")]
+    [InlineData("Wireless Gaming Headset", "🎧", "Headset", "Auriculares")]
+    public void DeviceIconHelper_ClassifiesRealWorldDevicesAccurately(string name, string icon, string typeEn, string typeEs)
+    {
+        Assert.Equal(icon, DeviceIconHelper.GetIcon(0, 0, name));
+        Assert.Equal(typeEn, DeviceIconHelper.GetLocalizedTypeName(0, 0, name, "en"));
+        Assert.Equal(typeEs, DeviceIconHelper.GetLocalizedTypeName(0, 0, name, "es"));
+    }
+
+    [Fact]
+    public void LocalUsbDevice_ClassifiesUsingEnrichedNameWhenDescriptionIsGeneric()
+    {
+        var dev = new LocalUsbDevice
+        {
+            VendorId = 0x30FA,
+            ProductId = 0x2350,
+            Description = "Dispositivo de entrada USB",
+            Name = "USB Keyboard"
+        };
+        Assert.Equal("⌨️", dev.Icon);
+        Assert.Equal("Keyboard", dev.TypeName);
+        Assert.Contains("USB Keyboard", dev.FullTooltip);
+        Assert.Contains("Dispositivo de entrada USB", dev.FullTooltip);
+    }
+
+    [Fact]
+    public void ServerUsbIdsService_FiltersGenericsAndCombinesVendorWithUsbClass()
+    {
+        var tmp = Path.Combine(Path.GetTempPath(), $"usbids_test_{Guid.NewGuid():N}.ids");
+        try
+        {
+            File.WriteAllText(tmp, "9999  Acme Hardware\n\t0001  USB Input Device\n\t0002  Widget Pro\n");
+            var svc = new ServerUsbIdsService(null, tmp, loadBuiltIn: true);
+
+            Assert.Equal("QinHeng Electronics CH340 Serial", svc.ResolveName(0x1A86, 0x7523, UsbDeviceCategory.Serial));
+            Assert.Null(svc.LookupProduct(0x9999, 0x0001));
+            Assert.Equal("Acme Hardware Widget Pro", svc.ResolveName(0x9999, 0x0002, UsbDeviceCategory.Hid));
+            Assert.Equal("Acme Hardware — Mouse", svc.ResolveName(0x9999, 0x0001, UsbDeviceCategory.Mouse));
+        }
+        finally
+        {
+            if (File.Exists(tmp)) File.Delete(tmp);
+        }
+    }
+
+    [Fact]
+    public void UsbipdService_ResolveUniversalDeviceName_FollowsAllSixLayersIndependentlyOfLocale()
+    {
+        var tmp = Path.Combine(Path.GetTempPath(), $"usbids_univ_{Guid.NewGuid():N}.ids");
+        try
+        {
+            File.WriteAllText(tmp, "1234  VendorX\n\t5678  Model Y\n");
+            var db = new ServerUsbIdsService(null, tmp, loadBuiltIn: false);
+
+            // Foreign-locale OS placeholder ("جهاز إدخال USB") bypassed by Layer 1 (FriendlyName)
+            var hw1 = new UsbHardwareMetadata("Real Friendly Name", "OEM Name", "iProduct Name", "0100", UsbDeviceCategory.Hid);
+            Assert.Equal("Real Friendly Name", UsbipdService.ResolveUniversalDeviceName("جهاز إدخال USB", hw1, "جهاز إدخال USB", 0x1234, 0x5678, db));
+
+            // Layer 2 (OEM INF DeviceDesc)
+            var hw2 = new UsbHardwareMetadata(null, "Realtek Bluetooth 4.2 Adapter", "Bluetooth Radio", "0110", UsbDeviceCategory.Bluetooth);
+            Assert.Equal("Realtek Bluetooth 4.2 Adapter", UsbipdService.ResolveUniversalDeviceName("USB 입력 장치", hw2, null, 0x1234, 0x5678, db));
+
+            // Layer 3 (iProduct BusReported)
+            var hw3 = new UsbHardwareMetadata(null, null, "Gaming KB", "4003", UsbDeviceCategory.Keyboard);
+            Assert.Equal("Gaming KB", UsbipdService.ResolveUniversalDeviceName("USB 입력 장치", hw3, null, 0x1234, 0x5678, db));
+
+            // Layer 5 (usb.ids / usb.ids.extra)
+            var hw5 = new UsbHardwareMetadata(null, null, null, "", UsbDeviceCategory.Hid);
+            Assert.Equal("VendorX Model Y", UsbipdService.ResolveUniversalDeviceName("USB 입력 장치", hw5, null, 0x1234, 0x5678, db));
+
+            // Layer 6 (USB-IF class fallback when nothing else matches)
+            var hw6 = new UsbHardwareMetadata(null, null, null, "", UsbDeviceCategory.Printer);
+            Assert.Equal("USB Printer (ABCD:0001)", UsbipdService.ResolveUniversalDeviceName("Dispositivo de entrada USB", hw6, null, 0xABCD, 0x0001, db));
+        }
+        finally
+        {
+            if (File.Exists(tmp)) File.Delete(tmp);
+        }
+    }
+
+    [Fact]
+    public void DeviceIconHelper_UsesUsbClassFallbackWithoutOverridingSpecificText()
+    {
+        // Brand-only name falls back to USB-IF CompatibleIds class
+        Assert.Equal("🖱️", DeviceIconHelper.GetIcon(0, 0, "Viper X7 Pro", UsbDeviceCategory.Mouse));
+        Assert.Equal("Mouse", DeviceIconHelper.GetLocalizedTypeName(0, 0, "Viper X7 Pro", "en", UsbDeviceCategory.Mouse));
+        Assert.Equal("Ratón", DeviceIconHelper.GetLocalizedTypeName(0, 0, "Viper X7 Pro", "es", UsbDeviceCategory.Mouse));
+
+        // Text refinement ("Mic") beats broader USB-IF class ("Audio")
+        Assert.Equal("🎤", DeviceIconHelper.GetIcon(0, 0, "TONOR TD510 Air S Mic", UsbDeviceCategory.Audio));
+        Assert.Equal("Microphone", DeviceIconHelper.GetLocalizedTypeName(0, 0, "TONOR TD510 Air S Mic", "en", UsbDeviceCategory.Audio));
+    }
 }

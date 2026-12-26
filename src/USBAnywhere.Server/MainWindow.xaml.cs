@@ -427,6 +427,8 @@ public partial class MainWindow : Window
                 {
                     existing.VendorId = dev.VendorId;
                     existing.ProductId = dev.ProductId;
+                    existing.Revision = dev.Revision;
+                    existing.UsbClassCategory = dev.UsbClassCategory;
                     existing.Serial = dev.Serial;
                     existing.ClientIp = dev.ClientIp;
                     existing.Nickname = dev.Nickname;

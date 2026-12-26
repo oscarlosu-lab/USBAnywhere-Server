@@ -23,6 +23,7 @@ public class UsbipdService : IDisposable
     private string _usbipdPath = "usbipd.exe";
     private Dictionary<string, string> _wmiDeviceCache = new();
     private Dictionary<string, string> _wmiRevCache = new();
+    private IReadOnlyDictionary<string, UsbHardwareMetadata> _hardwareMetadataCache = new Dictionary<string, UsbHardwareMetadata>(StringComparer.OrdinalIgnoreCase);
     private Dictionary<string, IReadOnlyList<string>> _gameControllerNameCache = new(StringComparer.OrdinalIgnoreCase);
     private DateTime _lastWmiCacheUpdate = DateTime.MinValue;
     private readonly object _wmiCacheLock = new();
@@ -40,6 +41,124 @@ public class UsbipdService : IDisposable
         if (string.IsNullOrWhiteSpace(deviceId)) return "";
         var m = Regex.Match(deviceId, @"REV_([0-9A-Fa-f]{4})");
         return m.Success ? m.Groups[1].Value.ToUpperInvariant() : "";
+    }
+
+    public static string ExtractRevisionFromHardwareIds(IEnumerable<string>? hardwareIds)
+    {
+        if (hardwareIds == null) return "";
+        foreach (var id in hardwareIds)
+        {
+            var rev = ExtractRevisionFromDeviceId(id);
+            if (!string.IsNullOrEmpty(rev))
+                return rev;
+        }
+        return "";
+    }
+
+    /// <summary>
+    /// Removes generic OS/USB placeholder segments from a comma-separated usbipd description,
+    /// deduplicates, and collapses redundant child names (e.g. "Cam V3, Cam V3 Mic" -> "Cam V3").
+    /// </summary>
+    public static string CleanUsbipdDescription(string? rawDescription)
+    {
+        if (string.IsNullOrWhiteSpace(rawDescription)) return "";
+
+        var kept = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var part in rawDescription.Split(',', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var trimmed = part.Trim();
+            if (trimmed.Length == 0 || UsbDescriptorNames.IsGenericUsbName(trimmed))
+                continue;
+            if (seen.Add(trimmed))
+                kept.Add(trimmed);
+        }
+
+        if (kept.Count <= 1)
+            return kept.Count == 1 ? kept[0] : "";
+
+        var collapsed = kept
+            .Where(item => !kept.Any(other =>
+                !ReferenceEquals(other, item) &&
+                item.Length > other.Length &&
+                item.StartsWith(other, StringComparison.OrdinalIgnoreCase) &&
+                char.IsWhiteSpace(item[other.Length])))
+            .ToList();
+
+        return string.Join(", ", collapsed);
+    }
+
+    /// <summary>
+    /// Universal 6-layer, language-independent device name resolver:
+    ///   1. SetupAPI FriendlyName (only set by drivers/devices with real product names)
+    ///   2. OEM third-party driver package DeviceDesc (oem*.inf)
+    ///   3. USB firmware iProduct string descriptor (DEVPKEY_Device_BusReportedDeviceDesc)
+    ///   4. (Applied afterward) DirectInput / Joystick OEM registry names
+    ///   5. Offline usb.ids / usb.ids.extra database (28,000+ VID:PID entries)
+    ///   6. Cleaned usbipd text / non-generic WMI / USB-IF class label fallback
+    /// </summary>
+    public static string ResolveUniversalDeviceName(
+        string baseName,
+        UsbHardwareMetadata? hardwareMetadata,
+        string? wmiName,
+        int vendorId,
+        int productId,
+        ServerUsbIdsService? usbIds)
+    {
+        if (!string.IsNullOrWhiteSpace(hardwareMetadata?.FriendlyName) &&
+            !UsbDescriptorNames.IsGenericUsbName(hardwareMetadata.FriendlyName))
+        {
+            return hardwareMetadata.FriendlyName.Trim();
+        }
+
+        if (!string.IsNullOrWhiteSpace(hardwareMetadata?.OemDriverName) &&
+            !UsbDescriptorNames.IsGenericUsbName(hardwareMetadata.OemDriverName))
+        {
+            return hardwareMetadata.OemDriverName.Trim();
+        }
+
+        if (!string.IsNullOrWhiteSpace(hardwareMetadata?.BusReportedName) &&
+            !UsbDescriptorNames.IsGenericUsbName(hardwareMetadata.BusReportedName))
+        {
+            return hardwareMetadata.BusReportedName.Trim();
+        }
+
+        var classCategory = hardwareMetadata?.UsbClassCategory ?? UsbDeviceCategory.Unknown;
+        var dbName = usbIds?.ResolveName(vendorId, productId, classCategory);
+        if (!string.IsNullOrWhiteSpace(dbName))
+        {
+            return dbName;
+        }
+
+        var cleanedBase = CleanUsbipdDescription(baseName);
+        if (!string.IsNullOrEmpty(cleanedBase))
+            return cleanedBase;
+
+        if (!string.IsNullOrWhiteSpace(wmiName) && !UsbDescriptorNames.IsGenericUsbName(wmiName))
+            return wmiName.Trim();
+
+        if (classCategory != UsbDeviceCategory.Unknown && classCategory != UsbDeviceCategory.Hid)
+            return $"USB {UsbDescriptorNames.GetCategoryLabel(classCategory, "en")} ({vendorId:X4}:{productId:X4})";
+
+        return (baseName ?? "").Trim();
+    }
+
+    /// <summary>
+    /// Picks the most descriptive non-generic name from usbipd output, USB bus-reported iProduct, and WMI.
+    /// </summary>
+    public static string ResolveBestDeviceName(string baseName, string? busReportedName, string? wmiName)
+    {
+        var cleanedBase = CleanUsbipdDescription(baseName);
+        if (!string.IsNullOrEmpty(cleanedBase))
+            return cleanedBase;
+
+        if (!string.IsNullOrWhiteSpace(busReportedName) && !UsbDescriptorNames.IsGenericUsbName(busReportedName))
+            return busReportedName.Trim();
+
+        if (!string.IsNullOrWhiteSpace(wmiName) && !UsbDescriptorNames.IsGenericUsbName(wmiName))
+            return wmiName.Trim();
+
+        return (baseName ?? "").Trim();
     }
 
     public event EventHandler<string>? LogMessage;
@@ -172,19 +291,21 @@ public class UsbipdService : IDisposable
                     var rawState = match.Groups[5].Value.Trim();
 
                     var vidPidKey = $"{vid:X4}:{pid:X4}";
-                    string enrichedName = baseName;
-                    string rev = "";
+                    UsbHardwareMetadata? hwMeta = null;
+                    string? wmiName = null;
+                    string wmiRev = "";
                     lock (_wmiCacheLock)
                     {
-                        if (_wmiDeviceCache.TryGetValue(vidPidKey, out var wmiName))
+                        _hardwareMetadataCache.TryGetValue(vidPidKey, out hwMeta);
+                        _wmiDeviceCache.TryGetValue(vidPidKey, out wmiName);
+                        if (_wmiRevCache.TryGetValue(vidPidKey, out var cachedRev))
                         {
-                            enrichedName = wmiName;
-                        }
-                        if (_wmiRevCache.TryGetValue(vidPidKey, out var wmiRev))
-                        {
-                            rev = wmiRev;
+                            wmiRev = cachedRev;
                         }
                     }
+                    string rev = !string.IsNullOrEmpty(hwMeta?.Revision) ? hwMeta.Revision : wmiRev;
+                    var usbClass = hwMeta?.UsbClassCategory ?? UsbDeviceCategory.Unknown;
+                    string enrichedName = ResolveUniversalDeviceName(baseName, hwMeta, wmiName, vid, pid, ServerUsbIdsService.Shared);
 
                     bool isNotShared = rawState.StartsWith("Not shared", StringComparison.OrdinalIgnoreCase);
                     bool isExported = !isNotShared; // Both "Shared", "Shared (forced)", and "Attached" can be stopped/unbound
@@ -208,6 +329,7 @@ public class UsbipdService : IDisposable
                         Serial = serial,
                         ClientIp = clientIp,
                         Nickname = nickname,
+                        UsbClassCategory = usbClass,
                         Name = enrichedName,
                         Description = baseName,
                         Status = rawState,
@@ -279,7 +401,8 @@ public class UsbipdService : IDisposable
         var cacheSeconds = Math.Clamp(SettingsService.Current.WmiCacheDurationSeconds, 5, 300);
         lock (_wmiCacheLock)
         {
-            if (DateTime.Now - _lastWmiCacheUpdate < TimeSpan.FromSeconds(cacheSeconds) && _wmiDeviceCache.Count > 0)
+            if (DateTime.Now - _lastWmiCacheUpdate < TimeSpan.FromSeconds(cacheSeconds) &&
+                (_hardwareMetadataCache.Count > 0 || _wmiDeviceCache.Count > 0))
             {
                 return;
             }
@@ -289,15 +412,17 @@ public class UsbipdService : IDisposable
         {
             try
             {
-                var newCache = new Dictionary<string, string>();
-                var newRevCache = new Dictionary<string, string>();
+                var newCache = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                var newCacheFromRoot = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                var newRevCache = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
                 using var searcher = new System.Management.ManagementObjectSearcher(
-                    "SELECT DeviceID, Name, Caption FROM Win32_PnPEntity WHERE DeviceID LIKE 'USB%'");
+                    "SELECT DeviceID, Name, Caption, HardwareID FROM Win32_PnPEntity WHERE DeviceID LIKE 'USB%'");
 
                 foreach (var obj in searcher.Get())
                 {
                     var deviceId = obj["DeviceID"]?.ToString() ?? "";
-                    var name = obj["Name"]?.ToString() ?? obj["Caption"]?.ToString() ?? "";
+                    var name = (obj["Name"]?.ToString() ?? obj["Caption"]?.ToString() ?? "").Trim();
+                    var isInterface = deviceId.IndexOf("&MI_", StringComparison.OrdinalIgnoreCase) >= 0;
 
                     var vidMatch = Regex.Match(deviceId, @"VID_([0-9A-Fa-f]{4})");
                     var pidMatch = Regex.Match(deviceId, @"PID_([0-9A-Fa-f]{4})");
@@ -305,24 +430,44 @@ public class UsbipdService : IDisposable
                     if (vidMatch.Success && pidMatch.Success)
                     {
                         var key = $"{vidMatch.Groups[1].Value.ToUpperInvariant()}:{pidMatch.Groups[1].Value.ToUpperInvariant()}";
-                        if (!string.IsNullOrWhiteSpace(name) && (!newCache.ContainsKey(key) || name.Length > newCache[key].Length))
+                        if (!UsbDescriptorNames.IsGenericUsbName(name))
                         {
-                            newCache[key] = name;
+                            var hasExisting = newCache.TryGetValue(key, out var existingName);
+                            var existingIsRoot = newCacheFromRoot.Contains(key);
+                            if (!hasExisting || (!isInterface && !existingIsRoot) ||
+                                (isInterface == existingIsRoot && name.Length > (existingName?.Length ?? 0)))
+                            {
+                                newCache[key] = name;
+                                if (!isInterface)
+                                    newCacheFromRoot.Add(key);
+                                else
+                                    newCacheFromRoot.Remove(key);
+                            }
                         }
-                        var rev = ExtractRevisionFromDeviceId(deviceId);
-                        if (!string.IsNullOrEmpty(rev) && !newRevCache.ContainsKey(key))
+
+                        if (!newRevCache.ContainsKey(key))
                         {
-                            newRevCache[key] = rev;
+                            var rev = ExtractRevisionFromDeviceId(deviceId);
+                            if (string.IsNullOrEmpty(rev))
+                            {
+                                rev = ExtractRevisionFromHardwareIds(obj["HardwareID"] as string[]);
+                            }
+                            if (!string.IsNullOrEmpty(rev))
+                            {
+                                newRevCache[key] = rev;
+                            }
                         }
                     }
                 }
 
+                var newHwMetadata = UsbDescriptorNames.ReadHardwareMetadata();
                 var newControllerNames = GameControllerNameService.LoadRegistryOemNames();
 
                 lock (_wmiCacheLock)
                 {
                     _wmiDeviceCache = newCache;
                     _wmiRevCache = newRevCache;
+                    _hardwareMetadataCache = newHwMetadata;
                     _gameControllerNameCache = newControllerNames;
                     _lastWmiCacheUpdate = DateTime.Now;
                 }

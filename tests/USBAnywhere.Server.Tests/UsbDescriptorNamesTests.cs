@@ -72,4 +72,86 @@ public class UsbDescriptorNamesTests
         Assert.NotNull(products);
         Assert.All(products, kv => Assert.Matches("^[0-9A-F]{4}:[0-9A-F]{4}$", kv.Key));
     }
+
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData("   ", true)]
+    [InlineData("USB Input Device", true)]
+    [InlineData("Dispositivo de entrada USB", true)]
+    [InlineData("Dispositivo compuesto USB", true)]
+    [InlineData("USB-Eingabegerät", true)]
+    [InlineData("Périphérique d'entrée USB", true)]
+    [InlineData("USB 输入设备", true)]
+    [InlineData("HID-compliant vendor-defined device", true)]
+    [InlineData("USB Root Hub (USB 3.0)", true)]
+    [InlineData("USB Keyboard", false)]
+    [InlineData("Gaming KB", false)]
+    [InlineData("USB GAMING MOUSE", false)]
+    [InlineData("Wireless Gaming Headset", false)]
+    [InlineData("AURA LED Controller", false)]
+    [InlineData("MS USB Display", false)]
+    [InlineData("usb extscreen", false)]
+    [InlineData("TONOR TD510 Air S Mic", false)]
+    [InlineData("Creative Live! Cam Sync V3", false)]
+    [InlineData("Realtek Bluetooth 4.2 Adapter", false)]
+    public void IsGenericUsbName_DistinguishesPlaceholdersFromProducts(string? value, bool expected)
+    {
+        Assert.Equal(expected, UsbDescriptorNames.IsGenericUsbName(value));
+    }
+
+    [Fact]
+    public void ParseUsbInstanceId_DistinguishesRootAndInterface()
+    {
+        var root = UsbDescriptorNames.ParseUsbInstanceId(@"USB\VID_0B05&PID_19AF\5&1234");
+        Assert.NotNull(root);
+        Assert.Equal("0B05:19AF", root!.Value.VidPid);
+        Assert.False(root.Value.IsInterface);
+
+        var mi = UsbDescriptorNames.ParseUsbInstanceId(@"USB\VID_0B05&PID_19AF&MI_00\6&DE2EAF5&0&0000");
+        Assert.NotNull(mi);
+        Assert.Equal("0B05:19AF", mi!.Value.VidPid);
+        Assert.True(mi.Value.IsInterface);
+    }
+
+    [Theory]
+    [InlineData("oem109.inf", true)]
+    [InlineData(@"C:\Windows\INF\oem49.inf", true)]
+    [InlineData("OEM3.INF", true)]
+    [InlineData("input.inf", false)]
+    [InlineData("usb.inf", false)]
+    [InlineData("winusb.inf", false)]
+    [InlineData("oem.inf", false)]
+    [InlineData("", false)]
+    [InlineData(null, false)]
+    public void IsOemInfPath_MatchesOnlyThirdPartyPackages(string? path, bool expected)
+    {
+        Assert.Equal(expected, UsbDescriptorNames.IsOemInfPath(path));
+    }
+
+    [Fact]
+    public void CollapseDistinctNames_RemovesGenericsAndChildDuplicates()
+    {
+        Assert.Equal(
+            "Creative Live! Cam Sync V3",
+            UsbDescriptorNames.CollapseDistinctNames(new[]
+            {
+                "USB Composite Device",
+                "Creative Live! Cam Sync V3 Mic",
+                "Creative Live! Cam Sync V3",
+                "Dispositivo de entrada USB"
+            }));
+    }
+
+    [Theory]
+    [InlineData(new[] { @"USB\Class_03&SubClass_01&Prot_01", @"USB\Class_03" }, UsbDeviceCategory.Keyboard)]
+    [InlineData(new[] { @"USB\Class_03&SubClass_01&Prot_02", @"USB\Class_03" }, UsbDeviceCategory.Mouse)]
+    [InlineData(new[] { @"USB\Class_01", @"USB\Class_0E&SubClass_01" }, UsbDeviceCategory.Camera)]
+    [InlineData(new[] { @"USB\Class_E0&SubClass_01&Prot_01" }, UsbDeviceCategory.Bluetooth)]
+    [InlineData(new[] { @"USB\Class_08&SubClass_06&Prot_50" }, UsbDeviceCategory.Storage)]
+    [InlineData(new[] { @"USB\Class_02&SubClass_02&Prot_01" }, UsbDeviceCategory.Serial)]
+    [InlineData(new[] { @"USB\Class_07&SubClass_01&Prot_02" }, UsbDeviceCategory.Printer)]
+    public void ClassifyCompatibleIds_SelectsMostSpecificUsbIfClass(string[] ids, UsbDeviceCategory expected)
+    {
+        Assert.Equal(expected, UsbDescriptorNames.ClassifyCompatibleIds(ids));
+    }
 }

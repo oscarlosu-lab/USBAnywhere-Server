@@ -52,6 +52,10 @@ Name: "startupicon"; Description: "{cm:StartupTask}"; GroupDescription: "{cm:Add
 ; Main application
 Source: "{#SourceDir}\USBAnywhere-Server.exe"; DestDir: "{app}"; Flags: ignoreversion
 
+; Bundled USB ID database (offline vendor/product resolution)
+Source: "{#SourceDir}\usb.ids"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
+Source: "{#SourceDir}\usb.ids.extra"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
+
 ; Bundled usbipd-win Drivers
 Source: "{#SourceDir}\drivers\*"; DestDir: "{app}\drivers"; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist
 
