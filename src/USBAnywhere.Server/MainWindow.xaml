@@ -177,6 +177,11 @@
                           IsReadOnly="True"
                           SelectionMode="Single"
                           CanUserAddRows="False">
+                    <DataGrid.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem x:Name="menuSetNickname" Header="✏️ Set Nickname..." Click="MenuSetNickname_Click"/>
+                        </ContextMenu>
+                    </DataGrid.ContextMenu>
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="🔌" Binding="{Binding Icon}" Width="35"/>
                         <DataGridTextColumn x:Name="colBusId" Header="Bus ID" Binding="{Binding BusId}" Width="65"/>
@@ -185,8 +190,8 @@
                         <DataGridTemplateColumn x:Name="colDeviceName" Header="Device Name" Width="*">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
-                                    <TextBlock Text="{Binding Name}" 
-                                               ToolTip="{Binding Description}"
+                                    <TextBlock Text="{Binding EffectiveName}" 
+                                               ToolTip="{Binding FullTooltip}"
                                                TextTrimming="CharacterEllipsis"/>
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>

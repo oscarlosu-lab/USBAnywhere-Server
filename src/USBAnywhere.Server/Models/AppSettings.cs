@@ -29,6 +29,8 @@ public class AppSettings
     public bool RequirePIN { get; set; } = false;
     public string PIN { get; set; } = "";
     public string ControlToken { get; set; } = "";
+    public bool OnlyExposeSharedDevices { get; set; } = false;
+    public Dictionary<string, string> DeviceNicknames { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
     // NETWORK
     public bool FirewallConfigured { get; set; } = false;

@@ -101,6 +101,10 @@
                 <TextBlock Text="Note: USB/IP communicates without PIN authentication; security is strictly enforced via Firewall &amp; VPN." 
                            FontSize="10" Foreground="{DynamicResource TextSecondary}" 
                            TextWrapping="Wrap" Margin="20,0,0,0"/>
+                <CheckBox x:Name="chkOnlySharedDevices" Content="Only expose explicitly shared devices (Strict Shared-Only mode)" Margin="0,8,0,0"/>
+                <TextBlock x:Name="txtOnlySharedDevicesDesc" Text="When enabled, remote clients only see devices you explicitly share and cannot trigger on-demand binding for other local USB ports."
+                           FontSize="10" Foreground="{DynamicResource TextSecondary}"
+                           TextWrapping="Wrap" Margin="20,0,0,6"/>
                 
                 <!-- NETWORK -->
                 <TextBlock x:Name="secNetwork" Text="🌐 NETWORK (TCP Port 3240)" Style="{StaticResource SectionHeader}"/>

@@ -8,6 +8,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Security.Principal;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Win32;
 using USBAnywhere.Server.Models;
@@ -131,6 +132,7 @@ public class UsbipdService : IDisposable
             var output = await RunCommandAsync("list");
             if (string.IsNullOrEmpty(output)) return devices;
 
+            var stateMap = await GetUsbipdStateMapAsync();
             await UpdateWmiCacheIfNeededAsync();
 
             var lines = output.Split('\n', StringSplitOptions.RemoveEmptyEntries);
@@ -187,12 +189,25 @@ public class UsbipdService : IDisposable
                     bool isNotShared = rawState.StartsWith("Not shared", StringComparison.OrdinalIgnoreCase);
                     bool isExported = !isNotShared; // Both "Shared", "Shared (forced)", and "Attached" can be stopped/unbound
 
+                    var busId = match.Groups[1].Value;
+                    stateMap.TryGetValue(busId, out var stateInfo);
+                    var serial = stateInfo.Serial ?? "";
+                    var clientIp = stateInfo.ClientIp ?? "";
+                    var nickname = DeviceOccupancyService.ResolveNickname(
+                        SettingsService.Current.DeviceNicknames,
+                        vidPidKey,
+                        serial,
+                        busId);
+
                     var device = new LocalUsbDevice
                     {
-                        BusId = match.Groups[1].Value,
+                        BusId = busId,
                         VendorId = vid,
                         ProductId = pid,
                         Revision = rev,
+                        Serial = serial,
+                        ClientIp = clientIp,
+                        Nickname = nickname,
                         Name = enrichedName,
                         Description = baseName,
                         Status = rawState,
@@ -218,6 +233,45 @@ public class UsbipdService : IDisposable
         }
 
         return devices;
+    }
+
+    private async Task<Dictionary<string, (string? ClientIp, string Serial)>> GetUsbipdStateMapAsync()
+    {
+        var map = new Dictionary<string, (string? ClientIp, string Serial)>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            var json = await RunCommandAsync("state");
+            if (string.IsNullOrWhiteSpace(json))
+                return map;
+
+            using var doc = JsonDocument.Parse(json);
+            if (!doc.RootElement.TryGetProperty("Devices", out var devs) || devs.ValueKind != JsonValueKind.Array)
+                return map;
+
+            foreach (var item in devs.EnumerateArray())
+            {
+                if (!item.TryGetProperty("BusId", out var bProp) || bProp.ValueKind != JsonValueKind.String)
+                    continue;
+                var busId = bProp.GetString()?.Trim();
+                if (string.IsNullOrEmpty(busId))
+                    continue;
+
+                string? clientIp = item.TryGetProperty("ClientIPAddress", out var cProp) && cProp.ValueKind == JsonValueKind.String
+                    ? cProp.GetString()?.Trim()
+                    : null;
+                string instanceId = item.TryGetProperty("InstanceId", out var iProp) && iProp.ValueKind == JsonValueKind.String
+                    ? (iProp.GetString() ?? string.Empty)
+                    : string.Empty;
+
+                map[busId] = (clientIp, DeviceOccupancyService.ExtractUsbSerialFromInstanceId(instanceId));
+            }
+        }
+        catch
+        {
+            // Older usbipd-win builds may not expose JSON state
+        }
+
+        return map;
     }
 
     private async Task UpdateWmiCacheIfNeededAsync()

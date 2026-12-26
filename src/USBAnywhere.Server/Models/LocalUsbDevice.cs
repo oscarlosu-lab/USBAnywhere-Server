@@ -22,6 +22,66 @@ public class LocalUsbDevice : INotifyPropertyChanged
     private bool _isNotShared = true;
     private string _currentLanguage = "en";
     private string _revision = "";
+    private string _nickname = "";
+    private string _serial = "";
+    private string _clientIp = "";
+    private string _holderDisplay = "";
+
+    public string Nickname
+    {
+        get => _nickname;
+        set
+        {
+            if (_nickname != value)
+            {
+                _nickname = value ?? "";
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(EffectiveName));
+                OnPropertyChanged(nameof(DisplayName));
+                OnPropertyChanged(nameof(FullTooltip));
+            }
+        }
+    }
+
+    public string Serial
+    {
+        get => _serial;
+        set
+        {
+            if (_serial != value)
+            {
+                _serial = value ?? "";
+                OnPropertyChanged();
+            }
+        }
+    }
+
+    public string ClientIp
+    {
+        get => _clientIp;
+        set
+        {
+            if (_clientIp != value)
+            {
+                _clientIp = value ?? "";
+                OnPropertyChanged();
+            }
+        }
+    }
+
+    public string HolderDisplay
+    {
+        get => _holderDisplay;
+        set
+        {
+            if (_holderDisplay != value)
+            {
+                _holderDisplay = value ?? "";
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(LocalizedStatus));
+            }
+        }
+    }
 
     public string Revision
     {
@@ -175,7 +235,9 @@ public class LocalUsbDevice : INotifyPropertyChanged
     public string Icon => Services.DeviceIconHelper.GetIcon(VendorId, ProductId, Description);
     public string TypeName => Services.DeviceIconHelper.GetTypeName(VendorId, ProductId, Description);
     public string LocalizedTypeName => Services.DeviceIconHelper.GetLocalizedTypeName(VendorId, ProductId, Description, _currentLanguage);
-    public string DisplayName => $"{Icon} {Name}";
+    public string EffectiveName => string.IsNullOrWhiteSpace(_nickname) ? _name : _nickname;
+    public string FullTooltip => string.IsNullOrWhiteSpace(_nickname) ? $"{_description} ({VidPid})" : $"{_nickname} — {_description} ({VidPid})";
+    public string DisplayName => $"{Icon} {EffectiveName}";
 
     private static readonly Services.LocalizationService s_localization = new();
 
@@ -186,11 +248,17 @@ public class LocalUsbDevice : INotifyPropertyChanged
     {
         get
         {
+            if (Status.StartsWith("Attached", StringComparison.OrdinalIgnoreCase))
+            {
+                var baseStatus = _currentLanguage == "en"
+                    ? "Attached"
+                    : s_localization.GetText("ui_status_attached", _currentLanguage);
+                return string.IsNullOrWhiteSpace(_holderDisplay) ? baseStatus : $"{baseStatus} ({_holderDisplay})";
+            }
             if (_currentLanguage == "en") return Status;
             if (Status.StartsWith("Not shared", StringComparison.OrdinalIgnoreCase)) return s_localization.GetText("ui_status_not_shared", _currentLanguage);
             if (Status.Equals("Shared", StringComparison.OrdinalIgnoreCase)) return s_localization.GetText("ui_status_shared", _currentLanguage);
             if (Status.Contains("forced", StringComparison.OrdinalIgnoreCase)) return s_localization.GetText("ui_status_shared_forced", _currentLanguage);
-            if (Status.StartsWith("Attached", StringComparison.OrdinalIgnoreCase)) return s_localization.GetText("ui_status_attached", _currentLanguage);
             return Status;
         }
     }

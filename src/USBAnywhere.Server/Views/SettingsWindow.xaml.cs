@@ -48,6 +48,8 @@ public partial class SettingsWindow : Window
 
         secSecurity.Text = _localization.GetText("sec_security", _currentLanguage);
         chkWhitelist.Content = _localization.GetText("chk_whitelist", _currentLanguage);
+        chkOnlySharedDevices.Content = _localization.GetText("chk_only_shared", _currentLanguage);
+        txtOnlySharedDevicesDesc.Text = _localization.GetText("txt_only_shared_desc", _currentLanguage);
 
         secNetwork.Text = _localization.GetText("sec_network", _currentLanguage);
         btnFirewall.Content = _localization.GetText("btn_firewall", _currentLanguage);
@@ -83,6 +85,7 @@ public partial class SettingsWindow : Window
 
         chkWhitelist.IsChecked = settings.WhitelistEnabled;
         txtWhitelistedIPs.Text = string.Join(", ", settings.WhitelistedIPs);
+        chkOnlySharedDevices.IsChecked = settings.OnlyExposeSharedDevices;
 
         UpdateFirewallStatus(FirewallService.IsRuleConfigured() || settings.FirewallConfigured);
         txtBindAddress.Text = settings.BindAddress ?? "";
@@ -105,6 +108,7 @@ public partial class SettingsWindow : Window
         settings.AutoUnbindOnDisconnect = chkAutoUnbind.IsChecked ?? true;
 
         settings.WhitelistEnabled = chkWhitelist.IsChecked ?? false;
+        settings.OnlyExposeSharedDevices = chkOnlySharedDevices.IsChecked ?? false;
         settings.WhitelistedIPs = (txtWhitelistedIPs.Text ?? "")
             .Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries)
             .Select(ip => ip.Trim())

@@ -401,6 +401,8 @@ public partial class MainWindow : Window
         try
         {
             var devices = await _usbipdService.GetDevicesAsync();
+            _discoveryService.Occupancy.SyncFromLiveDevices(
+                devices.Select(d => (d.BusId, d.Status.StartsWith("Attached", StringComparison.OrdinalIgnoreCase), (string?)d.ClientIp)));
             var incomingBusIds = new HashSet<string>(devices.Select(d => d.BusId));
 
             for (int i = _deviceCollection.Count - 1; i >= 0; i--)
@@ -415,11 +417,20 @@ public partial class MainWindow : Window
             foreach (var dev in devices)
             {
                 dev.SetLanguage(_currentLanguage);
+                dev.Nickname = DeviceOccupancyService.ResolveNickname(
+                    SettingsService.Current.DeviceNicknames, dev.VidPid, dev.Serial, dev.BusId);
+                dev.HolderDisplay = _discoveryService.Occupancy.TryGetOccupant(dev.BusId, out var occ)
+                    ? occ.HolderName
+                    : "";
                 var existing = _deviceCollection.FirstOrDefault(d => d.BusId == dev.BusId);
                 if (existing != null)
                 {
                     existing.VendorId = dev.VendorId;
                     existing.ProductId = dev.ProductId;
+                    existing.Serial = dev.Serial;
+                    existing.ClientIp = dev.ClientIp;
+                    existing.Nickname = dev.Nickname;
+                    existing.HolderDisplay = dev.HolderDisplay;
                     existing.Name = dev.Name;
                     existing.Description = dev.Description;
                     existing.Status = dev.Status;
@@ -974,6 +985,103 @@ public partial class MainWindow : Window
         AddLocalizedLog("log_lang_changed");
     }
 
+    private async void MenuSetNickname_Click(object sender, RoutedEventArgs e)
+    {
+        if (dgDevices.SelectedItem is not LocalUsbDevice dev)
+            return;
+
+        var dialogTitle = _localization.GetText("nickname_prompt_title", _currentLanguage);
+        var promptText = _localization.GetFormattedText("nickname_prompt_msg", _currentLanguage, dev.BusId, dev.VidPid);
+        var input = PromptForNickname(dialogTitle, promptText, dev.Nickname);
+        if (input == null)
+            return;
+
+        var cleanNick = DeviceOccupancyService.SanitizeLabel(input);
+        var key = DeviceOccupancyService.BuildNicknameKey(dev.VidPid, dev.Serial, dev.BusId);
+        SettingsService.Current.DeviceNicknames ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        var busKey = $"bus:{dev.BusId.Trim().ToLowerInvariant()}";
+        if (string.IsNullOrEmpty(cleanNick))
+        {
+            SettingsService.Current.DeviceNicknames.Remove(key);
+            SettingsService.Current.DeviceNicknames.Remove(busKey);
+            AddLocalizedLog("log_nickname_cleared", dev.BusId);
+        }
+        else
+        {
+            SettingsService.Current.DeviceNicknames[key] = cleanNick;
+            if (!string.Equals(key, busKey, StringComparison.OrdinalIgnoreCase))
+                SettingsService.Current.DeviceNicknames.Remove(busKey);
+            AddLocalizedLog("log_nickname_saved", dev.BusId, cleanNick);
+        }
+
+        SettingsService.Save();
+        await RefreshDeviceListAsync();
+    }
+
+    private string? PromptForNickname(string title, string prompt, string initialValue)
+    {
+        var win = new Window
+        {
+            Title = title,
+            Width = 420,
+            Height = 190,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Owner = this,
+            ResizeMode = ResizeMode.NoResize,
+            FlowDirection = LocalizationService.GetFlowDirection(_currentLanguage),
+            Background = TryFindResource("BgPrimary") as System.Windows.Media.Brush ?? System.Windows.Media.Brushes.DimGray
+        };
+
+        var panel = new System.Windows.Controls.StackPanel { Margin = new Thickness(16) };
+        panel.Children.Add(new System.Windows.Controls.TextBlock
+        {
+            Text = prompt,
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 0, 0, 10),
+            Foreground = TryFindResource("TextPrimary") as System.Windows.Media.Brush ?? System.Windows.Media.Brushes.White
+        });
+
+        var box = new System.Windows.Controls.TextBox
+        {
+            Text = initialValue ?? "",
+            MaxLength = 64,
+            Padding = new Thickness(6, 4, 6, 4),
+            Background = TryFindResource("BgSecondary") as System.Windows.Media.Brush ?? System.Windows.Media.Brushes.Black,
+            Foreground = TryFindResource("TextPrimary") as System.Windows.Media.Brush ?? System.Windows.Media.Brushes.White
+        };
+        panel.Children.Add(box);
+
+        var buttons = new System.Windows.Controls.StackPanel
+        {
+            Orientation = System.Windows.Controls.Orientation.Horizontal,
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Right,
+            Margin = new Thickness(0, 14, 0, 0)
+        };
+        var btnCancel = new System.Windows.Controls.Button
+        {
+            Content = _localization.GetText("btn_cancel", _currentLanguage),
+            Width = 85,
+            Margin = new Thickness(0, 0, 8, 0),
+            IsCancel = true
+        };
+        var btnOk = new System.Windows.Controls.Button
+        {
+            Content = _localization.GetText("btn_save", _currentLanguage),
+            Width = 85,
+            IsDefault = true
+        };
+        btnOk.Click += (_, _) => { win.DialogResult = true; win.Close(); };
+        buttons.Children.Add(btnCancel);
+        buttons.Children.Add(btnOk);
+        panel.Children.Add(buttons);
+        win.Content = panel;
+        box.Focus();
+        box.SelectAll();
+
+        return win.ShowDialog() == true ? box.Text : null;
+    }
+
     private void BtnTheme_Click(object sender, RoutedEventArgs e)
     {
         _currentTheme = _currentTheme == "dark" ? "light" : "dark";
@@ -1025,6 +1133,8 @@ public partial class MainWindow : Window
         colType.Header = _localization.GetText("col_type", _currentLanguage);
         colStatus.Header = _localization.GetText("col_status", _currentLanguage);
         colAction.Header = _localization.GetText("col_action", _currentLanguage);
+        if (menuSetNickname != null)
+            menuSetNickname.Header = _localization.GetText("menu_set_nickname", _currentLanguage);
 
         txtDeviceCount.Text = _localization.GetFormattedText("device_count", _currentLanguage, _deviceCollection.Count);
 

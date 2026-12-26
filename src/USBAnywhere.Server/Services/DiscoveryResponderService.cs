@@ -28,6 +28,7 @@ public class DiscoveryResponderService : IDisposable
     private readonly int _port;
     private readonly string? _bindAddressOverride;
     private readonly PairingService _pairingService;
+    private readonly DeviceOccupancyService _occupancyService;
     private readonly Func<string?>? _tlsFingerprintProvider;
     private readonly SemaphoreSlim _clientConcurrency = new(8, 8);
     private readonly object _pairStateLock = new();
@@ -39,6 +40,7 @@ public class DiscoveryResponderService : IDisposable
     public int Port => (_tcpListener?.LocalEndpoint as IPEndPoint)?.Port ?? _port;
     public IPAddress BoundAddress { get; private set; } = IPAddress.Any;
     public PairingService Pairing => _pairingService;
+    public DeviceOccupancyService Occupancy => _occupancyService;
 
     public DiscoveryResponderService(
         UsbipdService? usbipdService = null,
@@ -46,7 +48,8 @@ public class DiscoveryResponderService : IDisposable
         int port = CONTROL_PORT,
         string? bindAddress = null,
         PairingService? pairingService = null,
-        Func<string?>? tlsFingerprintProvider = null)
+        Func<string?>? tlsFingerprintProvider = null,
+        DeviceOccupancyService? occupancyService = null)
     {
         _usbipdService = usbipdService;
         _onStateChanged = onStateChanged;
@@ -54,6 +57,7 @@ public class DiscoveryResponderService : IDisposable
         _bindAddressOverride = bindAddress;
         _pairingService = pairingService ?? new PairingService();
         _tlsFingerprintProvider = tlsFingerprintProvider;
+        _occupancyService = occupancyService ?? new DeviceOccupancyService();
     }
 
     public void Start()
@@ -305,25 +309,67 @@ public class DiscoveryResponderService : IDisposable
                 {
                     var lines = new List<string>();
                     Dictionary<string, Dictionary<string, string>>? descriptorNames = null;
+                    var nicknames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                    List<Models.LocalUsbDevice>? listedDevs = null;
+                    bool onlyShared = SettingsService.Current.OnlyExposeSharedDevices;
+
                     if (_usbipdService != null)
                     {
                         var devs = await _usbipdService.GetDevicesAsync();
-                        foreach (var d in devs)
+                        _occupancyService.SyncFromLiveDevices(
+                            devs.Select(d => (d.BusId, d.Status.StartsWith("Attached", StringComparison.OrdinalIgnoreCase), (string?)d.ClientIp)));
+
+                        listedDevs = onlyShared ? devs.Where(d => d.IsExported).ToList() : devs;
+                        foreach (var d in listedDevs)
                         {
                             var tag = d.IsExported ? $"[{d.Status}]" : "[Local]";
                             var revTag = string.IsNullOrEmpty(d.Revision) ? "" : $" [Rev:{d.Revision}]";
                             lines.Add($"{d.BusId} : {d.DisplayName} {tag} ({d.VidPid.ToLowerInvariant()}){revTag}");
+
+                            var nick = DeviceOccupancyService.ResolveNickname(
+                                SettingsService.Current.DeviceNicknames, d.VidPid, d.Serial, d.BusId);
+                            if (!string.IsNullOrEmpty(nick))
+                                nicknames[d.BusId] = nick;
                         }
                         // iProduct reported by each device: a naming fallback for clients when the
                         // VID:PID is not in usb.ids. Optional key; older clients ignore it.
                         descriptorNames = UsbDescriptorNames.Build(
-                            devs.Select(d => (d.BusId, d.VidPid)),
+                            listedDevs.Select(d => (d.BusId, d.VidPid)),
                             UsbDescriptorNames.ReadBusReportedProducts());
                     }
+
+                    var allowedBusIds = listedDevs != null
+                        ? new HashSet<string>(listedDevs.Select(d => d.BusId), StringComparer.OrdinalIgnoreCase)
+                        : null;
+                    var occupancyMap = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+                    foreach (var kvp in _occupancyService.GetOccupancySnapshot())
+                    {
+                        if (allowedBusIds != null && !allowedBusIds.Contains(kvp.Key))
+                            continue;
+                        occupancyMap[kvp.Key] = new
+                        {
+                            in_use = true,
+                            holder_name = kvp.Value.HolderName,
+                            holder_ip = kvp.Value.HolderIp,
+                            since_utc = kvp.Value.AttachedSinceUtc.ToString("O"),
+                            duration_seconds = kvp.Value.DurationSeconds
+                        };
+                    }
+
+                    var payload = new Dictionary<string, object?>
+                    {
+                        ["status"] = "OK",
+                        ["devices"] = lines,
+                        ["only_shared_devices"] = onlyShared
+                    };
                     if (descriptorNames is { Count: > 0 })
-                        await WriteJsonAsync(stream, new { status = "OK", devices = lines, descriptor_names = descriptorNames }, cts.Token);
-                    else
-                        await WriteJsonAsync(stream, new { status = "OK", devices = lines }, cts.Token);
+                        payload["descriptor_names"] = descriptorNames;
+                    if (nicknames.Count > 0)
+                        payload["nicknames"] = nicknames;
+                    if (occupancyMap.Count > 0)
+                        payload["occupancy"] = occupancyMap;
+
+                    await WriteJsonAsync(stream, payload, cts.Token);
                 }
                 else if (cmd == "BIND" && !string.IsNullOrEmpty(arg))
                 {
@@ -331,6 +377,27 @@ public class DiscoveryResponderService : IDisposable
                     {
                         await WriteJsonAsync(stream, new { status = "ERROR", message = "Invalid BusId" }, cts.Token);
                         return;
+                    }
+
+                    if (SettingsService.Current.OnlyExposeSharedDevices)
+                    {
+                        bool alreadyExported = false;
+                        if (_usbipdService != null)
+                        {
+                            var devsCheck = await _usbipdService.GetDevicesAsync();
+                            alreadyExported = devsCheck.Any(d =>
+                                string.Equals(d.BusId, arg, StringComparison.OrdinalIgnoreCase) && d.IsExported);
+                        }
+                        if (!alreadyExported)
+                        {
+                            await WriteJsonAsync(stream, new
+                            {
+                                status = "DENIED",
+                                busid = arg,
+                                message = "Server is in strict shared-only mode; only explicitly shared devices may be attached"
+                            }, cts.Token);
+                            return;
+                        }
                     }
 
                     if (_usbipdService != null)
@@ -387,6 +454,190 @@ public class DiscoveryResponderService : IDisposable
                         busid = arg
                     }, cts.Token);
                 }
+                else if (cmd == "CLAIM" && !string.IsNullOrEmpty(arg))
+                {
+                    var claimParts = arg.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
+                    var claimBus = claimParts[0];
+                    if (!SecurityHelper.IsValidBusId(claimBus))
+                    {
+                        await WriteJsonAsync(stream, new { status = "ERROR", message = "Invalid BusId" }, cts.Token);
+                        return;
+                    }
+                    var remoteIp = (client.Client.RemoteEndPoint as IPEndPoint)?.Address.ToString() ?? "";
+                    var holderName = claimParts.Length > 1 ? claimParts[1] : "";
+                    var info = _occupancyService.Claim(claimBus, holderName, remoteIp);
+                    _onStateChanged?.Invoke();
+                    await WriteJsonAsync(stream, new
+                    {
+                        status = "OK",
+                        busid = info.BusId,
+                        holder_name = info.HolderName,
+                        since_utc = info.AttachedSinceUtc.ToString("O")
+                    }, cts.Token);
+                }
+                else if (cmd == "RELEASE" && !string.IsNullOrEmpty(arg))
+                {
+                    if (!SecurityHelper.IsValidBusId(arg))
+                    {
+                        await WriteJsonAsync(stream, new { status = "ERROR", message = "Invalid BusId" }, cts.Token);
+                        return;
+                    }
+                    _occupancyService.Release(arg);
+                    _onStateChanged?.Invoke();
+                    await WriteJsonAsync(stream, new { status = "OK", busid = arg }, cts.Token);
+                }
+                else if (cmd == "REQUEST_RELEASE" && !string.IsNullOrEmpty(arg))
+                {
+                    var reqParts = arg.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
+                    var reqBus = reqParts[0];
+                    if (!SecurityHelper.IsValidBusId(reqBus))
+                    {
+                        await WriteJsonAsync(stream, new { status = "ERROR", message = "Invalid BusId" }, cts.Token);
+                        return;
+                    }
+                    var requesterIp = (client.Client.RemoteEndPoint as IPEndPoint)?.Address.ToString() ?? "";
+                    var requesterName = reqParts.Length > 1 ? reqParts[1] : "";
+                    var devName = reqBus;
+                    if (_usbipdService != null)
+                    {
+                        var devs = await _usbipdService.GetDevicesAsync();
+                        var target = devs.FirstOrDefault(d => string.Equals(d.BusId, reqBus, StringComparison.OrdinalIgnoreCase));
+                        if (target != null)
+                            devName = target.EffectiveName;
+                    }
+                    var (created, entry, message) = _occupancyService.CreateReleaseRequest(reqBus, devName, requesterName, requesterIp);
+                    if (!created || entry == null)
+                    {
+                        await WriteJsonAsync(stream, new { status = "NOT_IN_USE", busid = reqBus, message }, cts.Token);
+                        return;
+                    }
+                    LogService.Info($"Release request for {reqBus} from {entry.RequesterName} (holder: {entry.HolderName})");
+                    await WriteJsonAsync(stream, new
+                    {
+                        status = "OK",
+                        request_id = entry.RequestId,
+                        busid = entry.BusId,
+                        device_name = entry.DeviceName,
+                        holder_name = entry.HolderName,
+                        requester_name = entry.RequesterName,
+                        message
+                    }, cts.Token);
+                }
+                else if (cmd == "POLL_REQUESTS")
+                {
+                    var pollIp = (client.Client.RemoteEndPoint as IPEndPoint)?.Address.ToString() ?? "";
+                    var requests = _occupancyService.PollRequestsForHolder(arg, pollIp);
+                    await WriteJsonAsync(stream, new
+                    {
+                        status = "OK",
+                        requests = requests.Select(r => new
+                        {
+                            request_id = r.RequestId,
+                            busid = r.BusId,
+                            device_name = r.DeviceName,
+                            requester_name = r.RequesterName,
+                            requester_ip = r.RequesterIp,
+                            requested_at_utc = r.RequestedAtUtc.ToString("O")
+                        }).ToList()
+                    }, cts.Token);
+                }
+                else if (cmd == "RESPOND_RELEASE" && !string.IsNullOrEmpty(arg))
+                {
+                    var respParts = arg.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
+                    if (respParts.Length < 2)
+                    {
+                        await WriteJsonAsync(stream, new { status = "ERROR", message = "Usage: RESPOND_RELEASE <requestId> <ACCEPT|DECLINE>" }, cts.Token);
+                        return;
+                    }
+                    var decision = respParts[1].Trim().ToUpperInvariant();
+                    if (decision is not ("ACCEPT" or "DECLINE"))
+                    {
+                        await WriteJsonAsync(stream, new { status = "ERROR", message = "Decision must be ACCEPT or DECLINE" }, cts.Token);
+                        return;
+                    }
+                    var (found, entry) = _occupancyService.RespondToRequest(respParts[0], decision == "ACCEPT");
+                    if (!found || entry == null)
+                    {
+                        await WriteJsonAsync(stream, new { status = "NOT_FOUND", request_id = respParts[0] }, cts.Token);
+                        return;
+                    }
+                    await WriteJsonAsync(stream, new
+                    {
+                        status = "OK",
+                        request_id = entry.RequestId,
+                        busid = entry.BusId,
+                        state = entry.State
+                    }, cts.Token);
+                }
+                else if (cmd == "RELEASE_STATUS" && !string.IsNullOrEmpty(arg))
+                {
+                    var entry = _occupancyService.GetRequestStatus(arg);
+                    if (entry == null)
+                    {
+                        await WriteJsonAsync(stream, new { status = "NOT_FOUND", request_id = arg }, cts.Token);
+                        return;
+                    }
+                    await WriteJsonAsync(stream, new
+                    {
+                        status = "OK",
+                        request_id = entry.RequestId,
+                        busid = entry.BusId,
+                        holder_name = entry.HolderName,
+                        state = entry.State
+                    }, cts.Token);
+                }
+                else if (cmd == "RENAME" && !string.IsNullOrEmpty(arg))
+                {
+                    var isLoopback = client.Client.RemoteEndPoint is IPEndPoint renEp && IPAddress.IsLoopback(renEp.Address);
+                    if (!isLoopback && string.IsNullOrWhiteSpace(SettingsService.Current.ControlToken))
+                    {
+                        await WriteJsonAsync(stream, new { status = "DENIED", message = "RENAME requires localhost or configured control token" }, cts.Token);
+                        return;
+                    }
+                    var renParts = arg.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
+                    var renBus = renParts[0];
+                    if (!SecurityHelper.IsValidBusId(renBus))
+                    {
+                        await WriteJsonAsync(stream, new { status = "ERROR", message = "Invalid BusId" }, cts.Token);
+                        return;
+                    }
+                    var cleanNick = DeviceOccupancyService.SanitizeLabel(renParts.Length > 1 ? renParts[1] : "");
+                    string vidPid = "";
+                    string serial = "";
+                    if (_usbipdService != null)
+                    {
+                        var devs = await _usbipdService.GetDevicesAsync();
+                        var target = devs.FirstOrDefault(d => string.Equals(d.BusId, renBus, StringComparison.OrdinalIgnoreCase));
+                        if (target != null)
+                        {
+                            vidPid = target.VidPid;
+                            serial = target.Serial;
+                        }
+                    }
+                    var nickKey = DeviceOccupancyService.BuildNicknameKey(vidPid, serial, renBus);
+                    lock (_pairStateLock)
+                    {
+                        SettingsService.Current.DeviceNicknames ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                        if (string.IsNullOrEmpty(cleanNick))
+                        {
+                            SettingsService.Current.DeviceNicknames.Remove(nickKey);
+                            SettingsService.Current.DeviceNicknames.Remove($"bus:{renBus.ToLowerInvariant()}");
+                        }
+                        else
+                        {
+                            SettingsService.Current.DeviceNicknames[nickKey] = cleanNick;
+                        }
+                        SettingsService.Save();
+                    }
+                    _onStateChanged?.Invoke();
+                    await WriteJsonAsync(stream, new
+                    {
+                        status = "OK",
+                        busid = renBus,
+                        key = nickKey,
+                        nickname = cleanNick
+                    }, cts.Token);
+                }
                 else if (cmd == "STATUS")
                 {
                     var devs = _usbipdService != null ? await _usbipdService.GetDevicesAsync() : new();
@@ -399,7 +650,8 @@ public class DiscoveryResponderService : IDisposable
                         hostname = Environment.MachineName,
                         total_devices = devs.Count,
                         exported_count = devs.Count(d => d.IsExported),
-                        usbip_port = SettingsService.Current.UsbipPort is >= 1 and <= 65535 ? SettingsService.Current.UsbipPort : 3240
+                        usbip_port = SettingsService.Current.UsbipPort is >= 1 and <= 65535 ? SettingsService.Current.UsbipPort : 3240,
+                        only_shared_devices = SettingsService.Current.OnlyExposeSharedDevices
                     }, cts.Token);
                 }
                 else
