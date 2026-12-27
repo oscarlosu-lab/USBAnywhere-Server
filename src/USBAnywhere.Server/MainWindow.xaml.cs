@@ -510,6 +510,8 @@ public partial class MainWindow : Window
             }
 
             txtDeviceCount.Text = _localization.GetFormattedText("device_count", _currentLanguage, _deviceCollection.Count);
+            if (emptyHintBanner != null)
+                emptyHintBanner.Visibility = _deviceCollection.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         }
         catch (Exception ex)
         {
@@ -525,8 +527,9 @@ public partial class MainWindow : Window
     {
         if (_usbipdService.IsUsbipdAvailable)
         {
+            int activePort = SettingsService.Current.UsbipPort > 0 ? SettingsService.Current.UsbipPort : 3240;
             statusIndicator.Fill = new SolidColorBrush(Color.FromRgb(0, 210, 106));
-            txtStatus.Text = _localization.GetText("status_running", _currentLanguage);
+            txtStatus.Text = _localization.GetFormattedText("status_ready_friendly", _currentLanguage, activePort);
             txtStatus.Foreground = new SolidColorBrush(Color.FromRgb(0, 210, 106));
         }
         else
@@ -712,24 +715,136 @@ public partial class MainWindow : Window
 
     private async void BtnDiagnostics_Click(object sender, RoutedEventArgs e)
     {
-        string diagnostics = PathService.GetDiagnosticReport();
-        diagnostics += "\n" + _localization.GetFormattedText("diag_server_ip", _currentLanguage, _primaryIp);
-        if (LogService.CurrentLogFile != null)
+        if (btnDiagnostics != null) btnDiagnostics.IsEnabled = false;
+        try
         {
-            diagnostics += "\n" + _localization.GetFormattedText("diag_current_log", _currentLanguage, LogService.CurrentLogFile);
+            string appVersion = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "3.7.1";
+            var devicesSnapshot = _deviceCollection.ToList();
+            string[] recentLogs = txtLog.Text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+            string driverStatus = _driverInstaller.IsUsbipdInstalled() ? "Installed" : "Missing";
+
+            string markdown = ServerDiagnosticsService.BuildRedactedMarkdownReport(
+                appName: "USBAnywhere Server",
+                appVersion: appVersion,
+                isPortableMode: PathService.IsPortable,
+                driverStatusText: driverStatus,
+                devices: devicesSnapshot,
+                settings: SettingsService.Current,
+                recentUiLogs: recentLogs);
+
+            string diagDir = Path.Combine(PathService.DataPath, "diagnostics");
+            string savedPath = ServerDiagnosticsService.SaveRedactedMarkdownReport(markdown, "USBAnywhere_Server", diagDir);
+            try { System.Windows.Clipboard.SetText(markdown); } catch { }
+
+            string issueUrl = ServerDiagnosticsService.BuildGitHubIssueUrl(
+                "oscarlosu-lab/USBAnywhere-Server", "USBAnywhere Server", appVersion, markdown);
+            AddLocalizedLog("log_diagnostics_shown");
+            ShowOneClickDiagnosticsDialog(markdown, savedPath, issueUrl);
         }
-        diagnostics += "\n\n" + _localization.GetText("diag_quick_export_footer", _currentLanguage);
-        var res = System.Windows.MessageBox.Show(
-            this,
-            diagnostics,
-            _localization.GetText("diag_title", _currentLanguage),
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Information);
-        AddLocalizedLog("log_diagnostics_shown");
-        if (res == MessageBoxResult.Yes)
+        catch (Exception ex)
         {
-            await ExportDiagnosticsAsync();
+            System.Windows.MessageBox.Show(this, ex.Message, "USBAnywhere Server", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
+        finally
+        {
+            if (btnDiagnostics != null) btnDiagnostics.IsEnabled = true;
+        }
+    }
+
+    private void ShowOneClickDiagnosticsDialog(string markdown, string savedPath, string issueUrl)
+    {
+        var win = new Window
+        {
+            Title = _localization.GetText("diag_ready_title", _currentLanguage),
+            Width = 620,
+            Height = 460,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Owner = this,
+            FlowDirection = LocalizationService.GetFlowDirection(_currentLanguage),
+            Background = TryFindResource("BgPrimary") as System.Windows.Media.Brush ?? System.Windows.Media.Brushes.Black
+        };
+
+        var root = new System.Windows.Controls.Grid { Margin = new Thickness(16) };
+        root.RowDefinitions.Add(new System.Windows.Controls.RowDefinition { Height = GridLength.Auto });
+        root.RowDefinitions.Add(new System.Windows.Controls.RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        root.RowDefinitions.Add(new System.Windows.Controls.RowDefinition { Height = GridLength.Auto });
+
+        var header = new System.Windows.Controls.TextBlock
+        {
+            Text = _localization.GetFormattedText("diag_ready_summary", _currentLanguage, savedPath),
+            TextWrapping = TextWrapping.Wrap,
+            Foreground = TryFindResource("TextPrimary") as System.Windows.Media.Brush ?? System.Windows.Media.Brushes.White,
+            Margin = new Thickness(0, 0, 0, 10)
+        };
+        System.Windows.Controls.Grid.SetRow(header, 0);
+        root.Children.Add(header);
+
+        var preview = new System.Windows.Controls.TextBox
+        {
+            Text = markdown,
+            IsReadOnly = true,
+            TextWrapping = TextWrapping.Wrap,
+            VerticalScrollBarVisibility = System.Windows.Controls.ScrollBarVisibility.Auto,
+            FontFamily = new System.Windows.Media.FontFamily("Cascadia Mono, Consolas"),
+            FontSize = 11.5,
+            Padding = new Thickness(10),
+            Background = TryFindResource("BgSecondary") as System.Windows.Media.Brush ?? System.Windows.Media.Brushes.DimGray,
+            Foreground = TryFindResource("TextPrimary") as System.Windows.Media.Brush ?? System.Windows.Media.Brushes.White,
+            FlowDirection = System.Windows.FlowDirection.LeftToRight
+        };
+        System.Windows.Controls.Grid.SetRow(preview, 1);
+        root.Children.Add(preview);
+
+        var actions = new System.Windows.Controls.StackPanel
+        {
+            Orientation = System.Windows.Controls.Orientation.Horizontal,
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Right,
+            Margin = new Thickness(0, 12, 0, 0)
+        };
+        var btnZip = new System.Windows.Controls.Button
+        {
+            Content = _localization.GetText("diag_export_zip", _currentLanguage),
+            Height = 32,
+            Padding = new Thickness(12, 0, 12, 0),
+            Margin = new Thickness(0, 0, 8, 0)
+        };
+        btnZip.Click += async (_, _) => await ExportDiagnosticsAsync();
+        var btnIssue = new System.Windows.Controls.Button
+        {
+            Content = _localization.GetText("diag_open_issue", _currentLanguage),
+            Height = 32,
+            Padding = new Thickness(12, 0, 12, 0),
+            Margin = new Thickness(0, 0, 8, 0)
+        };
+        btnIssue.Click += (_, _) =>
+        {
+            try
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = issueUrl,
+                    UseShellExecute = true
+                });
+            }
+            catch { }
+        };
+        var btnCloseDlg = new System.Windows.Controls.Button
+        {
+            Content = _localization.GetText("diag_close", _currentLanguage),
+            Height = 32,
+            Padding = new Thickness(12, 0, 12, 0),
+            IsCancel = true
+        };
+        btnCloseDlg.Click += (_, _) => win.Close();
+
+        actions.Children.Add(btnZip);
+        actions.Children.Add(btnIssue);
+        actions.Children.Add(btnCloseDlg);
+        System.Windows.Controls.Grid.SetRow(actions, 2);
+        root.Children.Add(actions);
+
+        win.Content = root;
+        win.ShowDialog();
     }
 
     private async Task ExportDiagnosticsAsync()
@@ -971,7 +1086,44 @@ public partial class MainWindow : Window
 
     private void BtnLanguage_Click(object sender, RoutedEventArgs e)
     {
-        _currentLanguage = LocalizationService.ToggleLanguage(_currentLanguage);
+        if (LocalizationService.IsSystemEnglish() &&
+            string.Equals(_currentLanguage, "en", StringComparison.OrdinalIgnoreCase))
+        {
+            ShowLanguageMenu();
+            return;
+        }
+
+        ApplySelectedLanguage(LocalizationService.ToggleLanguage(_currentLanguage));
+    }
+
+    private void BtnLanguageMenu_Click(object sender, RoutedEventArgs e) => ShowLanguageMenu();
+
+    private void BtnLanguage_MouseRightButtonUp(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+        ShowLanguageMenu();
+    }
+
+    private void ShowLanguageMenu()
+    {
+        var menu = new System.Windows.Controls.ContextMenu();
+        foreach (var (code, nativeName) in LocalizationService.LanguageMenuItems)
+        {
+            var item = new System.Windows.Controls.MenuItem
+            {
+                Header = $"{nativeName} ({code})",
+                IsChecked = string.Equals(_currentLanguage, code, StringComparison.OrdinalIgnoreCase)
+            };
+            item.Click += (_, _) => ApplySelectedLanguage(code);
+            menu.Items.Add(item);
+        }
+        menu.PlacementTarget = btnLanguageMenu ?? btnLanguage;
+        menu.IsOpen = true;
+    }
+
+    private void ApplySelectedLanguage(string langCode)
+    {
+        _currentLanguage = langCode;
         SettingsService.Current.Language = _currentLanguage;
         SettingsService.Save();
 
@@ -1105,6 +1257,9 @@ public partial class MainWindow : Window
         ipBadge.ToolTip = _localization.GetText("tip_ip_badge", _currentLanguage);
         btnClient.ToolTip = _localization.GetText("tip_client_btn", _currentLanguage);
         btnLanguage.ToolTip = _localization.GetText("tip_lang_btn", _currentLanguage);
+        if (btnLanguageMenu != null) btnLanguageMenu.ToolTip = _localization.GetText("tooltip_lang_menu", _currentLanguage);
+        if (txtEmptyHint != null) txtEmptyHint.Text = _localization.GetText("empty_devices_hint", _currentLanguage);
+        if (emptyHintBanner != null) emptyHintBanner.Visibility = _deviceCollection.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         btnTheme.ToolTip = _localization.GetText("tip_theme_btn", _currentLanguage);
         btnUpdate.ToolTip = _localization.GetText("tip_update_btn", _currentLanguage);
         btnSettings.ToolTip = _localization.GetText("tip_settings_btn", _currentLanguage);

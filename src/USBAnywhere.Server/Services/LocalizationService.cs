@@ -232,7 +232,16 @@ public partial class LocalizationService
                 ["ui_status_shared_forced"] = "Compartido (forzado)",
                 ["ui_status_attached"] = "Conectado (Cliente)",
                 ["app_already_running"] = "USBAnywhere Server ya se encuentra en ejecución.",
-                ["app_unexpected_error"] = "Ocurrió un error inesperado:\n\n{0}\n\nEl error ha sido registrado."
+                ["app_unexpected_error"] = "Ocurrió un error inesperado:\n\n{0}\n\nEl error ha sido registrado.",
+                ["tooltip_lang_menu"] = "Elegir entre 15 idiomas",
+                ["exp_activity_log"] = "Registro de actividad",
+                ["empty_devices_hint"] = "Conecta un dispositivo USB o pulsa Actualizar para ver los dispositivos listos para compartir.",
+                ["diag_ready_title"] = "Diagnóstico 1-Clic listo",
+                ["diag_ready_summary"] = "Informe enmascarado copiado al portapapeles y guardado en:\n{0}",
+                ["diag_open_issue"] = "🌐 Abrir Issue en GitHub",
+                ["diag_export_zip"] = "📦 Exportar ZIP completo",
+                ["diag_close"] = "Cerrar",
+                ["status_ready_friendly"] = "Servidor listo en el puerto {0}",
             },
 
             ["en"] = new Dictionary<string, string>
@@ -449,7 +458,16 @@ public partial class LocalizationService
                 ["ui_status_shared_forced"] = "Shared (forced)",
                 ["ui_status_attached"] = "Attached (Client)",
                 ["app_already_running"] = "USBAnywhere Server is already running.",
-                ["app_unexpected_error"] = "An unexpected error occurred:\n\n{0}\n\nThe error has been logged."
+                ["app_unexpected_error"] = "An unexpected error occurred:\n\n{0}\n\nThe error has been logged.",
+                ["tooltip_lang_menu"] = "Choose from 15 languages",
+                ["exp_activity_log"] = "Activity Log",
+                ["empty_devices_hint"] = "Connect a USB device or click Refresh to list local devices ready to share.",
+                ["diag_ready_title"] = "1-Click Diagnostics Ready",
+                ["diag_ready_summary"] = "Masked report copied to clipboard and saved to:\n{0}",
+                ["diag_open_issue"] = "🌐 Open GitHub Issue",
+                ["diag_export_zip"] = "📦 Export Full ZIP",
+                ["diag_close"] = "Close",
+                ["status_ready_friendly"] = "Server ready on port {0}",
             }
         };
 
@@ -490,6 +508,28 @@ public partial class LocalizationService
         string lang = NormalizeLanguage(saved);
         return lang.Length > 0 ? lang : GetSystemLanguage();
     }
+
+    public static bool IsSystemEnglish() =>
+        string.Equals(GetSystemLanguage(), "en", StringComparison.OrdinalIgnoreCase);
+
+    public static readonly (string Code, string NativeName)[] LanguageMenuItems =
+    [
+        ("en", "English"),
+        ("es", "Español"),
+        ("zh-CN", "简体中文"),
+        ("ja", "日本語"),
+        ("ko", "한국어"),
+        ("de", "Deutsch"),
+        ("fr", "Français"),
+        ("pt", "Português"),
+        ("hi", "हिन्दी"),
+        ("ar", "العربية"),
+        ("ru", "Русский"),
+        ("it", "Italiano"),
+        ("id", "Bahasa Indonesia"),
+        ("tr", "Türkçe"),
+        ("pl", "Polski")
+    ];
 
     /// <summary>Language button: switches between English and the system language.</summary>
     public static string ToggleLanguage(string current) =>

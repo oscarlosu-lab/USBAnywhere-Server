@@ -34,6 +34,12 @@ public static class ThemeService
             resources["DataGridAltBg"] = new Media.SolidColorBrush(ColorFromHex("#F9FAFB"));
             resources["DataGridHover"] = new Media.SolidColorBrush(ColorFromHex("#F3F4F6"));
             resources["DataGridSelected"] = new Media.SolidColorBrush(ColorFromHex("#E5E7EB"));
+            resources["DangerSoftBg"] = new Media.SolidColorBrush(ColorFromHex("#FEF2F2"));
+            resources["DangerBorder"] = new Media.SolidColorBrush(ColorFromHex("#DC2626"));
+            resources["DangerFg"] = new Media.SolidColorBrush(ColorFromHex("#B91C1C"));
+            resources["SuccessSoftBg"] = new Media.SolidColorBrush(ColorFromHex("#DCFCE7"));
+            resources["SuccessFg"] = new Media.SolidColorBrush(ColorFromHex("#15803D"));
+            resources["BadgeBg"] = new Media.SolidColorBrush(ColorFromHex("#E5E7EB"));
         }
         else
         {
@@ -56,6 +62,12 @@ public static class ThemeService
             resources["DataGridAltBg"] = new Media.SolidColorBrush(ColorFromHex("#131417"));
             resources["DataGridHover"] = new Media.SolidColorBrush(ColorFromHex("#18191E"));
             resources["DataGridSelected"] = new Media.SolidColorBrush(ColorFromHex("#22242A"));
+            resources["DangerSoftBg"] = new Media.SolidColorBrush(ColorFromHex("#1FEF4444"));
+            resources["DangerBorder"] = new Media.SolidColorBrush(ColorFromHex("#EF4444"));
+            resources["DangerFg"] = new Media.SolidColorBrush(ColorFromHex("#F87171"));
+            resources["SuccessSoftBg"] = new Media.SolidColorBrush(ColorFromHex("#1F22C55E"));
+            resources["SuccessFg"] = new Media.SolidColorBrush(ColorFromHex("#4ADE80"));
+            resources["BadgeBg"] = new Media.SolidColorBrush(ColorFromHex("#1C1E24"));
         }
     }
 

@@ -23,5 +23,11 @@
         <SolidColorBrush x:Key="DataGridAltBg" Color="#131417"/>
         <SolidColorBrush x:Key="DataGridHover" Color="#18191E"/>
         <SolidColorBrush x:Key="DataGridSelected" Color="#22242A"/>
+        <SolidColorBrush x:Key="DangerSoftBg" Color="#1FEF4444"/>
+        <SolidColorBrush x:Key="DangerBorder" Color="#EF4444"/>
+        <SolidColorBrush x:Key="DangerFg" Color="#F87171"/>
+        <SolidColorBrush x:Key="SuccessSoftBg" Color="#1F22C55E"/>
+        <SolidColorBrush x:Key="SuccessFg" Color="#4ADE80"/>
+        <SolidColorBrush x:Key="BadgeBg" Color="#1C1E24"/>
     </Application.Resources>
 </Application>

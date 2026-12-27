@@ -193,7 +193,16 @@ public partial class LocalizationService
             ["ui_status_attached"] = "已挂载（客户端）",
             ["app_already_running"] = "USBAnywhere 服务器已在运行。",
             ["app_unexpected_error"] = "发生意外错误：\n\n{0}\n\n该错误已记录。",
-        };
+                ["tooltip_lang_menu"] = "从 15 种语言中选择",
+                ["exp_activity_log"] = "活动日志",
+                ["empty_devices_hint"] = "连接 USB 设备或点击“刷新”以列出可共享的本地设备。",
+                ["diag_ready_title"] = "一键诊断已就绪",
+                ["diag_ready_summary"] = "脱敏报告已复制到剪贴板并保存至：\n{0}",
+                ["diag_open_issue"] = "🌐 打开 GitHub 问题",
+                ["diag_export_zip"] = "📦 导出完整 ZIP",
+                ["diag_close"] = "关闭",
+                ["status_ready_friendly"] = "服务器已在端口 {0} 就绪",
+            };
 
         // Japanese
         translations["ja"] = new Dictionary<string, string>
@@ -381,7 +390,16 @@ public partial class LocalizationService
             ["ui_status_attached"] = "アタッチ済み (クライアント)",
             ["app_already_running"] = "USBAnywhere サーバーは既に実行中です。",
             ["app_unexpected_error"] = "予期しないエラーが発生しました:\n\n{0}\n\nエラーはログに記録されました。",
-        };
+                ["tooltip_lang_menu"] = "15 言語から選択",
+                ["exp_activity_log"] = "アクティビティログ",
+                ["empty_devices_hint"] = "USB デバイスを接続するか「更新」をクリックして共有可能なデバイスを表示します。",
+                ["diag_ready_title"] = "ワンクリック診断が完了",
+                ["diag_ready_summary"] = "マスク済みレポートをクリップボードにコピーし保存しました：\n{0}",
+                ["diag_open_issue"] = "🌐 GitHub Issue を開く",
+                ["diag_export_zip"] = "📦 完全 ZIP をエクスポート",
+                ["diag_close"] = "閉じる",
+                ["status_ready_friendly"] = "サーバーはポート {0} で待機中",
+            };
 
         // Korean
         translations["ko"] = new Dictionary<string, string>
@@ -569,7 +587,16 @@ public partial class LocalizationService
             ["ui_status_attached"] = "연결됨 (클라이언트)",
             ["app_already_running"] = "USBAnywhere 서버가 이미 실행 중입니다.",
             ["app_unexpected_error"] = "예기치 않은 오류가 발생했습니다:\n\n{0}\n\n오류가 기록되었습니다.",
-        };
+                ["tooltip_lang_menu"] = "15개 언어에서 선택",
+                ["exp_activity_log"] = "활동 로그",
+                ["empty_devices_hint"] = "USB 장치를 연결하거나 새로고침을 눌러 공유 가능한 로컬 장치를 표시하세요.",
+                ["diag_ready_title"] = "원클릭 진단 준비 완료",
+                ["diag_ready_summary"] = "마스킹된 보고서가 클립보드에 복사되고 저장되었습니다:\n{0}",
+                ["diag_open_issue"] = "🌐 GitHub 이슈 열기",
+                ["diag_export_zip"] = "📦 전체 ZIP 내보내기",
+                ["diag_close"] = "닫기",
+                ["status_ready_friendly"] = "서버가 포트 {0}에서 준비되었습니다",
+            };
 
         // German
         translations["de"] = new Dictionary<string, string>
@@ -757,7 +784,16 @@ public partial class LocalizationService
             ["ui_status_attached"] = "Verbunden (Client)",
             ["app_already_running"] = "USBAnywhere Server wird bereits ausgeführt.",
             ["app_unexpected_error"] = "Ein unerwarteter Fehler ist aufgetreten:\n\n{0}\n\nDer Fehler wurde protokolliert.",
-        };
+                ["tooltip_lang_menu"] = "Aus 15 Sprachen wählen",
+                ["exp_activity_log"] = "Aktivitätsprotokoll",
+                ["empty_devices_hint"] = "Schließen Sie ein USB-Gerät an oder klicken Sie auf Aktualisieren.",
+                ["diag_ready_title"] = "1-Klick-Diagnose bereit",
+                ["diag_ready_summary"] = "Anonymisierter Bericht in die Zwischenablage kopiert und gespeichert unter:\n{0}",
+                ["diag_open_issue"] = "🌐 GitHub-Issue öffnen",
+                ["diag_export_zip"] = "📦 Vollständiges ZIP exportieren",
+                ["diag_close"] = "Schließen",
+                ["status_ready_friendly"] = "Server bereit auf Port {0}",
+            };
 
         // French
         translations["fr"] = new Dictionary<string, string>
@@ -945,7 +981,16 @@ public partial class LocalizationService
             ["ui_status_attached"] = "Attaché (client)",
             ["app_already_running"] = "Le serveur USBAnywhere est déjà en cours d'exécution.",
             ["app_unexpected_error"] = "Une erreur inattendue s'est produite :\n\n{0}\n\nL'erreur a été journalisée.",
-        };
+                ["tooltip_lang_menu"] = "Choisir parmi 15 langues",
+                ["exp_activity_log"] = "Journal d'activité",
+                ["empty_devices_hint"] = "Branchez un périphérique USB ou cliquez sur Actualiser pour voir les appareils partageables.",
+                ["diag_ready_title"] = "Diagnostic 1 clic prêt",
+                ["diag_ready_summary"] = "Rapport masqué copié dans le presse-papiers et enregistré dans :\n{0}",
+                ["diag_open_issue"] = "🌐 Ouvrir une issue GitHub",
+                ["diag_export_zip"] = "📦 Exporter le ZIP complet",
+                ["diag_close"] = "Fermer",
+                ["status_ready_friendly"] = "Serveur prêt sur le port {0}",
+            };
 
         // Portuguese
         translations["pt"] = new Dictionary<string, string>
@@ -1133,7 +1178,16 @@ public partial class LocalizationService
             ["ui_status_attached"] = "Anexado (Client)",
             ["app_already_running"] = "O USBAnywhere Server já está em execução.",
             ["app_unexpected_error"] = "Ocorreu um erro inesperado:\n\n{0}\n\nO erro foi registrado no log.",
-        };
+                ["tooltip_lang_menu"] = "Escolher entre 15 idiomas",
+                ["exp_activity_log"] = "Registro de atividade",
+                ["empty_devices_hint"] = "Conecte um dispositivo USB ou clique em Atualizar para listar dispositivos prontos para compartilhar.",
+                ["diag_ready_title"] = "Diagnóstico 1-Clique pronto",
+                ["diag_ready_summary"] = "Relatório mascarado copiado para a área de transferência e salvo em:\n{0}",
+                ["diag_open_issue"] = "🌐 Abrir Issue no GitHub",
+                ["diag_export_zip"] = "📦 Exportar ZIP completo",
+                ["diag_close"] = "Fechar",
+                ["status_ready_friendly"] = "Servidor pronto na porta {0}",
+            };
 
         // Hindi
         translations["hi"] = new Dictionary<string, string>
@@ -1321,7 +1375,16 @@ public partial class LocalizationService
             ["ui_status_attached"] = "अटैच (क्लाइंट)",
             ["app_already_running"] = "USBAnywhere सर्वर पहले से चल रहा है।",
             ["app_unexpected_error"] = "एक अनपेक्षित त्रुटि हुई:\n\n{0}\n\nत्रुटि लॉग कर ली गई है।",
-        };
+                ["tooltip_lang_menu"] = "15 भाषाओं में से चुनें",
+                ["exp_activity_log"] = "गतिविधि लॉग",
+                ["empty_devices_hint"] = "USB डिवाइस जोड़ें या साझा करने योग्य डिवाइस देखने के लिए रीफ़्रेश पर क्लिक करें।",
+                ["diag_ready_title"] = "1-क्लिक निदान तैयार",
+                ["diag_ready_summary"] = "मास्क की गई रिपोर्ट क्लिपबोर्ड पर कॉपी और यहाँ सहेजी गई:\n{0}",
+                ["diag_open_issue"] = "🌐 GitHub Issue खोलें",
+                ["diag_export_zip"] = "📦 पूरा ZIP निर्यात करें",
+                ["diag_close"] = "बंद करें",
+                ["status_ready_friendly"] = "सर्वर पोर्ट {0} पर तैयार है",
+            };
 
         // Arabic (RTL)
         translations["ar"] = new Dictionary<string, string>
@@ -1509,7 +1572,16 @@ public partial class LocalizationService
             ["ui_status_attached"] = "مرفق (العميل)",
             ["app_already_running"] = "خادم USBAnywhere قيد التشغيل بالفعل.",
             ["app_unexpected_error"] = "حدث خطأ غير متوقع:\n\n{0}\n\nتم تسجيل الخطأ.",
-        };
+                ["tooltip_lang_menu"] = "اختر من بين 15 لغة",
+                ["exp_activity_log"] = "سجل النشاط",
+                ["empty_devices_hint"] = "قم بتوصيل جهاز USB أو انقر على تحديث لعرض الأجهزة الجاهزة للمشاركة.",
+                ["diag_ready_title"] = "تشخيص النقرة الواحدة جاهز",
+                ["diag_ready_summary"] = "تم نسخ التقرير المخفي إلى الحافظة وحفظه في:\n{0}",
+                ["diag_open_issue"] = "🌐 فتح بلاغ على GitHub",
+                ["diag_export_zip"] = "📦 تصدير ZIP كامل",
+                ["diag_close"] = "إغلاق",
+                ["status_ready_friendly"] = "الخادم جاهز على المنفذ {0}",
+            };
 
         // Russian
         translations["ru"] = new Dictionary<string, string>
@@ -1697,7 +1769,16 @@ public partial class LocalizationService
             ["ui_status_attached"] = "Подключено (клиент)",
             ["app_already_running"] = "Сервер USBAnywhere уже запущен.",
             ["app_unexpected_error"] = "Произошла непредвиденная ошибка:\n\n{0}\n\nОшибка записана в журнал.",
-        };
+                ["tooltip_lang_menu"] = "Выбрать из 15 языков",
+                ["exp_activity_log"] = "Журнал активности",
+                ["empty_devices_hint"] = "Подключите USB-устройство или нажмите «Обновить», чтобы увидеть доступные устройства.",
+                ["diag_ready_title"] = "Диагностика готова",
+                ["diag_ready_summary"] = "Обезличенный отчёт скопирован в буфер и сохранён в:\n{0}",
+                ["diag_open_issue"] = "🌐 Открыть Issue на GitHub",
+                ["diag_export_zip"] = "📦 Экспорт полного ZIP",
+                ["diag_close"] = "Закрыть",
+                ["status_ready_friendly"] = "Сервер готов на порту {0}",
+            };
 
         // Italian
         translations["it"] = new Dictionary<string, string>
@@ -1885,7 +1966,16 @@ public partial class LocalizationService
             ["ui_status_attached"] = "Collegato (client)",
             ["app_already_running"] = "Il server USBAnywhere è già in esecuzione.",
             ["app_unexpected_error"] = "Si è verificato un errore imprevisto:\n\n{0}\n\nL'errore è stato registrato.",
-        };
+                ["tooltip_lang_menu"] = "Scegli tra 15 lingue",
+                ["exp_activity_log"] = "Registro attività",
+                ["empty_devices_hint"] = "Collega un dispositivo USB o fai clic su Aggiorna per vedere i dispositivi pronti alla condivisione.",
+                ["diag_ready_title"] = "Diagnostica 1-Clic pronta",
+                ["diag_ready_summary"] = "Report oscurato copiato negli appunti e salvato in:\n{0}",
+                ["diag_open_issue"] = "🌐 Apri Issue su GitHub",
+                ["diag_export_zip"] = "📦 Esporta ZIP completo",
+                ["diag_close"] = "Chiudi",
+                ["status_ready_friendly"] = "Server pronto sulla porta {0}",
+            };
 
         // Indonesian
         translations["id"] = new Dictionary<string, string>
@@ -2073,7 +2163,16 @@ public partial class LocalizationService
             ["ui_status_attached"] = "Terpasang (Client)",
             ["app_already_running"] = "USBAnywhere Server sudah berjalan.",
             ["app_unexpected_error"] = "Terjadi kesalahan tak terduga:\n\n{0}\n\nKesalahan telah dicatat.",
-        };
+                ["tooltip_lang_menu"] = "Pilih dari 15 bahasa",
+                ["exp_activity_log"] = "Log Aktivitas",
+                ["empty_devices_hint"] = "Hubungkan perangkat USB atau klik Segarkan untuk menampilkan perangkat yang siap dibagikan.",
+                ["diag_ready_title"] = "Diagnostik 1-Klik Siap",
+                ["diag_ready_summary"] = "Laporan tersamarkan disalin ke clipboard dan disimpan ke:\n{0}",
+                ["diag_open_issue"] = "🌐 Buka Issue GitHub",
+                ["diag_export_zip"] = "📦 Ekspor ZIP Lengkap",
+                ["diag_close"] = "Tutup",
+                ["status_ready_friendly"] = "Server siap di port {0}",
+            };
 
         // Turkish
         translations["tr"] = new Dictionary<string, string>
@@ -2261,7 +2360,16 @@ public partial class LocalizationService
             ["ui_status_attached"] = "Bağlı (İstemci)",
             ["app_already_running"] = "USBAnywhere Sunucusu zaten çalışıyor.",
             ["app_unexpected_error"] = "Beklenmeyen bir hata oluştu:\n\n{0}\n\nHata günlüğe kaydedildi.",
-        };
+                ["tooltip_lang_menu"] = "15 dil arasından seçin",
+                ["exp_activity_log"] = "Etkinlik Günlüğü",
+                ["empty_devices_hint"] = "Paylaşıma hazır yerel cihazları görmek için bir USB cihazı bağlayın veya Yenile'ye tıklayın.",
+                ["diag_ready_title"] = "Tek Tık Tanılama Hazır",
+                ["diag_ready_summary"] = "Maskelenmiş rapor panoya kopyalandı ve şuraya kaydedildi:\n{0}",
+                ["diag_open_issue"] = "🌐 GitHub Sorunu Aç",
+                ["diag_export_zip"] = "📦 Tam ZIP Dışa Aktar",
+                ["diag_close"] = "Kapat",
+                ["status_ready_friendly"] = "Sunucu {0} bağlantı noktasında hazır",
+            };
 
         // Polish
         translations["pl"] = new Dictionary<string, string>
@@ -2449,6 +2557,15 @@ public partial class LocalizationService
             ["ui_status_attached"] = "Podłączone (klient)",
             ["app_already_running"] = "Serwer USBAnywhere jest już uruchomiony.",
             ["app_unexpected_error"] = "Wystąpił nieoczekiwany błąd:\n\n{0}\n\nBłąd został zapisany w dzienniku.",
-        };
+                ["tooltip_lang_menu"] = "Wybierz z 15 języków",
+                ["exp_activity_log"] = "Dziennik aktywności",
+                ["empty_devices_hint"] = "Podłącz urządzenie USB lub kliknij Odśwież, aby wyświetlić urządzenia gotowe do udostępnienia.",
+                ["diag_ready_title"] = "Diagnostyka gotowa",
+                ["diag_ready_summary"] = "Zanonimizowany raport skopiowano do schowka i zapisano w:\n{0}",
+                ["diag_open_issue"] = "🌐 Otwórz zgłoszenie GitHub",
+                ["diag_export_zip"] = "📦 Eksportuj pełny ZIP",
+                ["diag_close"] = "Zamknij",
+                ["status_ready_friendly"] = "Serwer gotowy na porcie {0}",
+            };
     }
 }
