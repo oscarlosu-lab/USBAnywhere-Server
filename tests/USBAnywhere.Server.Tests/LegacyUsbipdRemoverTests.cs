@@ -53,6 +53,38 @@ public class LegacyUsbipdRemoverTests
         Assert.False(result.RebootRequired);
     }
 
+    [Fact]
+    public void Remove_RequestsRebootAndSkipsMsiexec_WhenLegacyMonitorWillNotStop()
+    {
+        var calls = new List<string>();
+        var result = LegacyUsbipdRemover.Remove(new LegacyUsbipdRemover.Steps(
+            () => Code,
+            () => { calls.Add("release"); return true; },
+            _ => { calls.Add("uninstall"); return 0; },
+            () => { calls.Add("monitor"); return true; },
+            () => { calls.Add("prepare"); return false; }));
+
+        Assert.True(result.Success);
+        Assert.True(result.RebootRequired);
+        Assert.Equal(new[] { "release", "prepare" }, calls);
+    }
+
+    [Fact]
+    public void Remove_RunsMsiexec_WhenLegacyMonitorStopsCleanly()
+    {
+        var calls = new List<string>();
+        var result = LegacyUsbipdRemover.Remove(new LegacyUsbipdRemover.Steps(
+            () => Code,
+            () => { calls.Add("release"); return true; },
+            code => { calls.Add(code); return 0; },
+            () => { calls.Add("monitor"); return true; },
+            () => { calls.Add("prepare"); return true; }));
+
+        Assert.True(result.Success);
+        Assert.False(result.RebootRequired);
+        Assert.Equal(new[] { "release", "prepare", Code, "monitor" }, calls);
+    }
+
     [Theory]
     [InlineData(@"\??\C:\Program Files\usbipd-win\Drivers\VBoxUSBMon.sys", true)]
     [InlineData(@"\??\C:\Program Files\Oracle\VirtualBox\drivers\USB\filter\VBoxUSBMon.sys", false)]

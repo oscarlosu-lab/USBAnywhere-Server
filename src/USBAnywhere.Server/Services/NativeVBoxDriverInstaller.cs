@@ -31,15 +31,20 @@ public static class NativeVBoxDriverInstaller
     private const uint SC_MANAGER_CONNECT = 0x0001;
     private const uint SC_MANAGER_CREATE_SERVICE = 0x0002;
     private const uint SERVICE_QUERY_CONFIG = 0x0001;
+    private const uint SERVICE_CHANGE_CONFIG = 0x0002;
     private const uint SERVICE_QUERY_STATUS = 0x0004;
     private const uint SERVICE_START = 0x0010;
     private const uint SERVICE_STOP = 0x0020;
     private const uint DELETE = 0x00010000;
+    private const uint SERVICE_NO_CHANGE = 0xFFFFFFFF;
     private const uint SERVICE_KERNEL_DRIVER = 0x00000001;
     private const uint SERVICE_DEMAND_START = 0x00000003;
+    private const uint SERVICE_DISABLED = 0x00000004;
     private const uint SERVICE_ERROR_NORMAL = 0x00000001;
     private const uint SERVICE_CONTROL_STOP = 0x00000001;
+    private const uint SERVICE_STOPPED = 0x00000001;
     private const uint SERVICE_RUNNING = 0x00000004;
+    private const string LegacyUsbipdServiceName = "usbipd";
     private const int ERROR_SERVICE_EXISTS = 1073;
     private const int ERROR_SERVICE_ALREADY_RUNNING = 1056;
     private const int ERROR_SERVICE_DOES_NOT_EXIST = 1060;
@@ -325,6 +330,84 @@ public static class NativeVBoxDriverInstaller
         return false;
     }
 
+    /// <summary>True when a leftover VBoxUSBMon service still points inside usbipd-win.</summary>
+    public static bool IsLegacyUsbipdMonitorPresent()
+    {
+        if (!OperatingSystem.IsWindows()) return false;
+        IntPtr scm = OpenSCManagerW(null, null, SC_MANAGER_CONNECT);
+        if (scm == IntPtr.Zero) return false;
+        try
+        {
+            IntPtr svc = OpenServiceW(scm, VBoxUsbMonServiceName, SERVICE_QUERY_CONFIG);
+            if (svc == IntPtr.Zero) return false;
+            try
+            {
+                return IsUsbipdWinPath(TryGetServiceBinaryPath(svc));
+            }
+            finally { CloseServiceHandle(svc); }
+        }
+        finally { CloseServiceHandle(scm); }
+    }
+
+    /// <summary>
+    /// Disables and stops legacy usbipd, then attempts to stop usbipd-win's VBoxUSBMon within stopWaitMs.
+    /// Returns false if VBoxUSBMon remains RUNNING or STOP_PENDING so callers request a reboot instead of
+    /// hanging msiexec for minutes with Error 1921.
+    /// </summary>
+    public static bool PrepareLegacyServicesForUninstall(int stopWaitMs = 5000)
+    {
+        if (!OperatingSystem.IsWindows()) return true;
+        IntPtr scm = OpenSCManagerW(null, null, SC_MANAGER_CONNECT);
+        if (scm == IntPtr.Zero) return true;
+        try
+        {
+            IntPtr usbipdSvc = OpenServiceW(scm, LegacyUsbipdServiceName, SERVICE_CHANGE_CONFIG | SERVICE_STOP | SERVICE_QUERY_STATUS);
+            if (usbipdSvc != IntPtr.Zero)
+            {
+                try
+                {
+                    ChangeServiceConfigW(
+                        usbipdSvc,
+                        SERVICE_NO_CHANGE,
+                        SERVICE_DISABLED,
+                        SERVICE_NO_CHANGE,
+                        null, null, IntPtr.Zero, null, null, null, null);
+                    ControlService(usbipdSvc, SERVICE_CONTROL_STOP, out _);
+                    WaitForServiceState(usbipdSvc, SERVICE_STOPPED, stopWaitMs, 200);
+                }
+                finally { CloseServiceHandle(usbipdSvc); }
+            }
+
+            IntPtr monSvc = OpenServiceW(scm, VBoxUsbMonServiceName, SERVICE_QUERY_CONFIG | SERVICE_QUERY_STATUS | SERVICE_STOP);
+            if (monSvc == IntPtr.Zero)
+                return true;
+            try
+            {
+                if (!IsUsbipdWinPath(TryGetServiceBinaryPath(monSvc)))
+                    return true;
+                if (QueryServiceStatus(monSvc, out var status) && status.dwCurrentState == SERVICE_STOPPED)
+                    return true;
+                ControlService(monSvc, SERVICE_CONTROL_STOP, out _);
+                return WaitForServiceState(monSvc, SERVICE_STOPPED, stopWaitMs, 250);
+            }
+            finally { CloseServiceHandle(monSvc); }
+        }
+        finally { CloseServiceHandle(scm); }
+    }
+
+    private static bool WaitForServiceState(IntPtr svc, uint desiredState, int timeoutMs, int pollMs)
+    {
+        var deadline = DateTime.UtcNow.AddMilliseconds(timeoutMs);
+        while (true)
+        {
+            if (QueryServiceStatus(svc, out var status) && status.dwCurrentState == desiredState)
+                return true;
+            if (DateTime.UtcNow >= deadline)
+                return false;
+            System.Threading.Thread.Sleep(pollMs);
+        }
+    }
+
     public static bool IsUsbipdWinPath(string? binaryPath) =>
         binaryPath != null && binaryPath.Contains(@"\usbipd-win\", StringComparison.OrdinalIgnoreCase);
 
@@ -436,6 +519,21 @@ public static class NativeVBoxDriverInstaller
         IntPtr lpServiceConfig,
         uint cbBufSize,
         out uint pcbBytesNeeded);
+
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true, ExactSpelling = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool ChangeServiceConfigW(
+        IntPtr hService,
+        uint dwServiceType,
+        uint dwStartType,
+        uint dwErrorControl,
+        string? lpBinaryPathName,
+        string? lpLoadOrderGroup,
+        IntPtr lpdwTagId,
+        string? lpDependencies,
+        string? lpServiceStartName,
+        string? lpPassword,
+        string? lpDisplayName);
 
     [DllImport("advapi32.dll", SetLastError = true, ExactSpelling = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

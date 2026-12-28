@@ -25,7 +25,8 @@ public static class LegacyUsbipdRemover
         Func<string?> FindProductCode,
         Func<bool> ReleaseDevices,
         Func<string, int> Uninstall,
-        Func<bool> RemoveLeftoverMonitor);
+        Func<bool> RemoveLeftoverMonitor,
+        Func<bool>? PrepareForUninstall = null);
 
     public static bool IsInstalled() => OperatingSystem.IsWindows() && FindProductCode() != null;
 
@@ -58,14 +59,33 @@ public static class LegacyUsbipdRemover
     /// <summary>Must run elevated. Does nothing when usbipd-win is not installed.</summary>
     public static (bool Success, bool RebootRequired, string Message) Remove(Steps? steps = null)
     {
-        steps ??= new Steps(FindProductCode, ReleaseDevices, Uninstall, NativeVBoxDriverInstaller.RemoveLegacyMonitorService);
+        bool usedDefaultSteps = steps == null;
+        steps ??= new Steps(
+            FindProductCode,
+            ReleaseDevices,
+            Uninstall,
+            NativeVBoxDriverInstaller.RemoveLegacyMonitorService,
+            () => NativeVBoxDriverInstaller.PrepareLegacyServicesForUninstall());
 
         string? productCode = steps.FindProductCode();
         if (productCode == null)
+        {
+            if (usedDefaultSteps && NativeVBoxDriverInstaller.IsLegacyUsbipdMonitorPresent())
+            {
+                if (!steps.PrepareForUninstall!())
+                    return (true, true, NativeVBoxDriverInstaller.RebootRequiredMessage);
+                bool cleanLeftover = steps.RemoveLeftoverMonitor();
+                return (true, !cleanLeftover, "usbipd-win legacy monitor removed.");
+            }
             return (true, false, "usbipd-win is not installed.");
+        }
 
         // Best effort: gives force-bound devices back to their Windows driver before the tool disappears.
         steps.ReleaseDevices();
+
+        // Fail fast to reboot if VBoxUSBMon stays STOP_PENDING instead of letting msiexec hang for minutes.
+        if (steps.PrepareForUninstall != null && !steps.PrepareForUninstall())
+            return (true, true, NativeVBoxDriverInstaller.RebootRequiredMessage);
 
         int exit = steps.Uninstall(productCode);
         if (exit != 0 && exit != 3010 && exit != 1605)
