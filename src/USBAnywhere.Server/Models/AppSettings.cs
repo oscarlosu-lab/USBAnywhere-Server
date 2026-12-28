@@ -23,6 +23,10 @@ public class AppSettings
     public List<string> AutoBindDevices { get; set; } = new();
     public bool AutoUnbindOnDisconnect { get; set; } = true;
 
+    // SHARED DEVICES (Windows device instance IDs)
+    public List<string> SharedDeviceInstanceIds { get; set; } = new();
+    public bool UsbipdWinSharesImported { get; set; } = false;
+
     // SECURITY
     public bool WhitelistEnabled { get; set; } = false;
     public List<string> WhitelistedIPs { get; set; } = new();
