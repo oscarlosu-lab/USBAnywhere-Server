@@ -42,7 +42,7 @@ if ($LASTEXITCODE -ne 0) { Write-Error "Build x64 failed"; exit 1 }
 
 Write-Host "[ASSETS] Copying assets..." -ForegroundColor Cyan
 
-# Copy drivers folder (usbipd-win MSI + VBoxUSB drivers)
+# Copy drivers folder (untouched signed VBoxUSB kernel drivers)
 $driversPath = "$repoRoot\portable\drivers"
 if (-not (Test-Path $driversPath)) { $driversPath = "$repoRoot\Portable\drivers" }
 
@@ -50,7 +50,7 @@ if (Test-Path $driversPath) {
     $dest = "$releasePath\temp_x64\Portable\drivers"
     if (-not (Test-Path $dest)) { New-Item -ItemType Directory -Path $dest -Force | Out-Null }
     Copy-Item "$driversPath\*" $dest -Recurse -Force
-    Write-Host "[DRIVERS] Copied drivers folder (usbipd-win.msi + VBoxUSB)" -ForegroundColor Green
+    Write-Host "[DRIVERS] Copied drivers folder (signed VBoxUSB drivers)" -ForegroundColor Green
 }
 else {
     Write-Warning "[DRIVERS] drivers folder not found at: $driversPath"

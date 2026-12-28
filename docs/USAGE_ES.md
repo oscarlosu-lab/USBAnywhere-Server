@@ -44,7 +44,7 @@
 ## Primer Arranque
 
 1. Ejecuta `USBAnywhere-Server.exe` (solicitará permisos de Administrador automáticamente)
-2. Si `usbipd-win` no está instalado, la aplicación lo detectará y lo instalará automáticamente desde el paquete MSI incluido.
+2. Si los drivers firmados de captura USB aún no están instalados, la aplicación los instalará automáticamente (y ofrecerá sustituir `usbipd-win` si estuviera instalado).
 
 ---
 
@@ -81,7 +81,7 @@ Consulta la [Guía de Solución de Problemas](TROUBLESHOOTING_ES.md) o entra en 
 ## Desinstalación
 
 1. Abre **USBAnywhere Server**
-2. Haz clic en **🗑️ Desinstalar Driver** si deseas eliminar también el controlador `usbipd-win`
+2. Haz clic en **🗑️ Desinstalar Driver** si deseas eliminar también el servicio del driver de captura USB
 3. Desinstala **USBAnywhere Server** desde Configuración de Windows (o borra la carpeta si usas la versión Portable).
 
 ## Seguridad, Emparejamiento y Compatibilidad (`v3.5.0`)
@@ -100,7 +100,7 @@ Consulta la [Guía de Solución de Problemas](TROUBLESHOOTING_ES.md) o entra en 
 
 ## Puerto TCP USB/IP Personalizado
 
-- **Servidor Windows**: abre **Ajustes** → **Puerto TCP USB/IP** para elegir un puerto de escucha personalizado (por defecto `3240`). El servidor abre un reenvío TCP transparente hacia `127.0.0.1:3240` y actualiza automáticamente las reglas del Firewall de Windows Defender manteniendo descubrimiento/control en el puerto `3241`.
+- **Servidor Windows**: abre **Ajustes** → **Puerto TCP USB/IP** para elegir un puerto de escucha personalizado (por defecto `3240`). El servidor integrado escucha directamente en el puerto configurado y actualiza automáticamente las reglas del Firewall de Windows Defender manteniendo descubrimiento/control en el puerto `3241`.
 - **Servidor Linux**: ejecuta `sudo usbanywhere-ctl policy port <puerto>` y reinicia el servicio para que `usbipd` escuche en el puerto configurado (el plano de control sigue en `3241`).
 - **Clientes**: conéctate usando `host:port` o `[ipv6]:port` (por ejemplo, `usb-host.local:8000` o `198.51.100.10:8000`).
 

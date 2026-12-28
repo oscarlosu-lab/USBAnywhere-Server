@@ -7,7 +7,7 @@
 **Share local USB peripherals from Windows PCs and Apple Macs over your network — Zero hassle.**
 
 A unified desktop server suite combining:
-- **Windows**: Modern .NET 9.0 WPF GUI server wrapping [usbipd-win](https://github.com/dorssel/usbipd-win).
+- **Windows**: Modern .NET 9.0 WPF GUI with a built-in native USB/IP server powered by untouched signed VBoxUSB kernel drivers (zero third-party user-space software).
 - **macOS**: Native Swift daemon & CLI tool using userspace IOKit with Universal binary support (Apple Silicon M1/M2/M3/M4 & Intel).
 
 Part of the **[USBAnywhere v3.0+ Open-Source Ecosystem](https://github.com/oscarlosu-lab/USBAnywhere)**.
@@ -112,7 +112,7 @@ Part of the **[USBAnywhere v3.0+ Open-Source Ecosystem](https://github.com/oscar
 - 🖥️ **Windows & 🍎 macOS Server Support** — Share devices from either Windows or Mac across your LAN, Wi-Fi, or VPN.
 - 📡 **Multi-Tier Auto-Discovery** — Native UDP 3241 discovery responder and mDNS Zeroconf service advertising so clients find servers in milliseconds.
 - 🎮 **Perfect for Joysticks, SimRacing & Gaming** — Forward flight sticks, racing wheels, gamepads, DACs, and serial adapters with minimal latency.
-- 🔧 **Zero Configuration on Windows** — Auto-installs official `usbipd-win` drivers on first run.
+- 🔧 **Zero Configuration on Windows** — Auto-installs signed VBoxUSB capture drivers on first run (and replaces legacy `usbipd-win` automatically when present).
 - ⚡ **1-Click Auto-Setup on macOS** — Automated curl/bash script sets up universal Swift daemon with LaunchDaemon persistence.
 - 📤 **One-Click & Share All** — Instant Share/Stop toggles or **⚡ Share All** for all local USB peripherals.
 - 🔄 **Persistent Auto-Bind** — Automatically re-shares remembered devices when plugged back in.

@@ -44,7 +44,7 @@
 ## First Run
 
 1. Launch `USBAnywhere-Server.exe` (requests Administrator privileges automatically)
-2. If `usbipd-win` is not installed, the application will detect the missing driver and install it from the bundled MSI automatically.
+2. If the signed USB capture drivers are not installed yet, the application will install them automatically (and offer to replace legacy `usbipd-win` if present).
 
 ---
 
@@ -81,7 +81,7 @@ See [Troubleshooting Guide](TROUBLESHOOTING.md) or click **⚙️ Settings → �
 ## Uninstallation
 
 1. Open **USBAnywhere Server**
-2. Click **🗑️ Uninstall Driver** if you wish to remove the `usbipd-win` system driver
+2. Click **🗑️ Uninstall Driver** if you wish to remove the USB capture driver service
 3. Use Windows Installed Apps to uninstall **USBAnywhere Server** (or delete the folder if using Portable mode)
 
 ## Security, Pairing & Compatibility (`v3.5.0`)
@@ -100,7 +100,7 @@ See [Troubleshooting Guide](TROUBLESHOOTING.md) or click **⚙️ Settings → �
 
 ## Custom USB/IP TCP Port
 
-- **Windows Server**: open **Settings** → **USB/IP TCP port** to choose a custom listening port (default `3240`). The server opens a transparent TCP forwarder to `127.0.0.1:3240` and updates Windows Defender Firewall rules automatically while keeping discovery/control on port `3241`.
+- **Windows Server**: open **Settings** → **USB/IP TCP port** to choose a custom listening port (default `3240`). The built-in server binds directly to the configured port and updates Windows Defender Firewall rules automatically while keeping discovery/control on port `3241`.
 - **Linux Server**: run `sudo usbanywhere-ctl policy port <port>` and restart the service so `usbipd` listens on the configured port (control/discovery stays on `3241`).
 - **Clients**: connect using `host:port` or `[ipv6]:port` (for example, `usb-host.local:8000` or `198.51.100.10:8000`).
 

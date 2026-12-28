@@ -18,7 +18,7 @@
 
 **Soluciones**:
 1. Reiniciar Windows si hay actualizaciones pendientes del sistema operativo.
-2. Instalación manual: Ejecutar `msiexec /i drivers\usbipd-win.msi` desde una consola de Administrador.
+2. Instalación manual: ejecuta `USBAnywhere-Server.exe --install-vbox-drivers` desde una consola de Administrador.
 
 ---
 

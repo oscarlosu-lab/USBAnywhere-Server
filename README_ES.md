@@ -7,7 +7,7 @@
 **Comparte periféricos USB locales desde PCs Windows y Apple Macs a través de tu red doméstica o VPN.**
 
 Una suite de servidor de escritorio unificada que combina:
-- **Windows**: Servidor gráfico moderno en .NET 9.0 (WPF) con wrapper sobre [usbipd-win](https://github.com/dorssel/usbipd-win).
+- **Windows**: Servidor gráfico moderno en .NET 9.0 (WPF) con servidor USB/IP nativo integrado sobre los drivers firmados de kernel VBoxUSB sin modificar (cero software de terceros en espacio de usuario).
 - **macOS**: Demonio nativo y CLI en Swift con IOKit en espacio de usuario, con binarios universales (Apple Silicon M1/M2/M3/M4 e Intel).
 
 Parte del **[Ecosistema de Código Abierto USBAnywhere v3.0+](https://github.com/oscarlosu-lab/USBAnywhere)**.
@@ -112,7 +112,7 @@ Parte del **[Ecosistema de Código Abierto USBAnywhere v3.0+](https://github.com
 - 🖥️ **Soporte de Servidor Windows y 🍎 macOS** — Comparte periféricos desde tu PC Windows o tu Mac hacia cualquier cliente de red local, Wi-Fi o VPN.
 - 📡 **Auto-Descubrimiento Multi-Nivel** — Respondedor nativo UDP 3241 y difusión de servicio Zeroconf mDNS para localización instantánea desde clientes Windows y Android.
 - 🎮 **Ideal para Joysticks, SimRacing y Gaming** — Reenvía palancas de vuelo, volantes, mandos, tarjetas de sonido/DAC y adaptadores serie con mínima latencia.
-- 🔧 **Cero Configuración en Windows** — Instalación automatizada de drivers oficiales `usbipd-win` en el primer arranque.
+- 🔧 **Cero Configuración en Windows** — Instala automáticamente los drivers firmados VBoxUSB en el primer arranque (y sustituye `usbipd-win` si estaba instalado).
 - ⚡ **Auto-Instalación en 1 Clic en macOS** — Script automatizado vía curl/bash que compila e instala el demonio Swift con servicio en segundo plano `LaunchDaemon`.
 - 📤 **Compartir en 1 Clic & Compartir Todo** — Conmutadores individuales o botón **⚡ Compartir Todo**.
 - 🔄 **Auto-Bind Persistente** — Vuelve a compartir automáticamente periféricos memorizados por `VID:PID` al reconectarse.

@@ -56,7 +56,7 @@ Source: "{#SourceDir}\USBAnywhere-Server.exe"; DestDir: "{app}"; Flags: ignoreve
 Source: "{#SourceDir}\usb.ids"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "{#SourceDir}\usb.ids.extra"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 
-; Bundled usbipd-win Drivers
+; Bundled signed VBoxUSB kernel drivers
 Source: "{#SourceDir}\drivers\*"; DestDir: "{app}\drivers"; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist
 
 ; Documentation

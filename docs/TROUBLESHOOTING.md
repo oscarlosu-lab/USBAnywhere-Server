@@ -18,7 +18,7 @@
 
 **Solutions**:
 1. Restart Windows if a Windows Update is pending
-2. Manual install: `msiexec /i drivers\usbipd-win.msi` from an Administrator prompt
+2. Manual install: run `USBAnywhere-Server.exe --install-vbox-drivers` from an Administrator prompt
 
 ---
 
