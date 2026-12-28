@@ -78,8 +78,8 @@ public partial class LocalizationService
                 ["status_attached"] = "Conectado (Cliente)",
                 ["status_not_shared"] = "No compartido",
                 ["status_ready"] = "Listo",
-                ["status_running"] = "Servidor activo en puerto 3240 (usbipd corriendo)",
-                ["status_not_available"] = "usbipd-win no disponible",
+                ["status_running"] = "Servidor activo en puerto 3240",
+                ["status_not_available"] = "No se puede compartir ahora",
                 ["device_count"] = "{0} dispositivo(s)",
 
                 // Badges
@@ -92,11 +92,11 @@ public partial class LocalizationService
 
                 // Log Messages
                 ["log_server_started"] = "🌐 USBAnywhere Server v{0} — Servidor USB/IP para Windows",
-                ["log_driver_detected"] = "✅ usbipd-win detectado y listo",
-                ["log_driver_not_installed"] = "⚠️ usbipd-win no está instalado",
-                ["log_driver_installing"] = "📦 Instalando driver usbipd-win...",
-                ["log_driver_installed_ok"] = "✅ Driver usbipd-win instalado exitosamente!",
-                ["log_driver_install_fail"] = "❌ Error al instalar usbipd-win. Ejecute como Administrador.",
+                ["log_driver_detected"] = "✅ Driver USB listo",
+                ["log_driver_not_installed"] = "⚠️ Falta el driver USB",
+                ["log_driver_installing"] = "📦 Instalando el driver USB...",
+                ["log_driver_installed_ok"] = "✅ Driver USB instalado",
+                ["log_driver_install_fail"] = "❌ No se pudo instalar el driver USB. Acepta el permiso de administrador e inténtalo de nuevo.",
                 ["log_driver_skipped"] = "ℹ️ Instalación del driver omitida por el usuario",
                 ["log_driver_unavailable_warn"] = "⚠️ La función de compartir USB no estará disponible sin el driver",
                 ["log_service_reinitialized"] = "🔄 Servicio re-inicializado",
@@ -113,8 +113,8 @@ public partial class LocalizationService
                 ["log_share_all_result"] = "⚡ Compartidos {0}/{1} dispositivos.",
                 ["log_ip_copied"] = "📋 IP del servidor copiada al portapapeles: {0} (puerto TCP 3240)",
                 ["log_client_launched"] = "🔗 Cliente USBAnywhere iniciado ({0}) — IP {1} copiada al portapapeles.",
-                ["log_uninstalling_driver"] = "🗑️ Desinstalando driver usbipd-win...",
-                ["log_driver_uninstalled"] = "✅ Driver usbipd-win desinstalado.",
+                ["log_uninstalling_driver"] = "🗑️ Quitando el driver USB...",
+                ["log_driver_uninstalled"] = "✅ Driver USB quitado",
                 ["log_checking_updates"] = "🔍 Buscando actualizaciones...",
                 ["log_update_status"] = "📊 Versión actual: v{0} | Última: v{1}",
                 ["log_update_available"] = "⬆️ Nueva versión disponible: v{0}",
@@ -135,9 +135,13 @@ public partial class LocalizationService
 
                 // Driver Prompts
                 ["driver_missing_title"] = "Driver no encontrado",
-                ["driver_missing_prompt"] = "El driver usbipd-win no está instalado.\n\nEste componente es necesario para compartir dispositivos USB por red con clientes USBAnywhere.\n\n¿Desea instalar el driver ahora?",
-                ["driver_uninstall_title"] = "Desinstalar usbipd-win",
-                ["driver_uninstall_prompt"] = "Esto desinstalará el driver usbipd-win y detendrá la compartición USB/IP.\n\n¿Está seguro?",
+                ["driver_missing_prompt"] = "Falta el driver USB.\n\nEste componente es necesario para compartir dispositivos USB por red con clientes USBAnywhere.\n\n¿Desea instalar el driver ahora?",
+                ["log_legacy_found"] = "⚠️ usbipd-win está instalado y ocupa el puerto. Hay que sustituirlo.",
+                ["legacy_replace_title"] = "Sustituir usbipd-win",
+                ["legacy_replace_prompt"] = "USBAnywhere ya no necesita usbipd-win: ahora comparte los USB por sí mismo.\n\nSe desinstalará usbipd-win y se conservarán los dispositivos que tenías compartidos. Si lo usas con WSL u otros programas, dejará de funcionar en ellos.\n\n¿Continuar?",
+                ["log_driver_reboot"] = "🔄 Reinicia Windows para terminar la instalación",
+                ["driver_uninstall_title"] = "Quitar el driver USB",
+                ["driver_uninstall_prompt"] = "Se quitará el driver USB y dejarás de compartir dispositivos.\n\n¿Está seguro?",
 
                 // Client Launch Prompt
                 ["client_prompt_title"] = "Ecosistema USBAnywhere",
@@ -304,8 +308,8 @@ public partial class LocalizationService
                 ["status_attached"] = "Attached (Client)",
                 ["status_not_shared"] = "Not shared",
                 ["status_ready"] = "Ready",
-                ["status_running"] = "Server running on port 3240 (usbipd active)",
-                ["status_not_available"] = "usbipd-win not available",
+                ["status_running"] = "Server running on port 3240",
+                ["status_not_available"] = "Sharing is not available right now",
                 ["device_count"] = "{0} device(s)",
 
                 // Badges
@@ -318,11 +322,11 @@ public partial class LocalizationService
 
                 // Log Messages
                 ["log_server_started"] = "🌐 USBAnywhere Server v{0} — Windows USB/IP Server",
-                ["log_driver_detected"] = "✅ usbipd-win detected and ready",
-                ["log_driver_not_installed"] = "⚠️ usbipd-win is not installed",
-                ["log_driver_installing"] = "📦 Installing usbipd-win driver...",
-                ["log_driver_installed_ok"] = "✅ usbipd-win installed successfully!",
-                ["log_driver_install_fail"] = "❌ Failed to install usbipd-win. Please run as Administrator.",
+                ["log_driver_detected"] = "✅ USB driver ready",
+                ["log_driver_not_installed"] = "⚠️ The USB driver is missing",
+                ["log_driver_installing"] = "📦 Installing the USB driver...",
+                ["log_driver_installed_ok"] = "✅ USB driver installed",
+                ["log_driver_install_fail"] = "❌ The USB driver could not be installed. Accept the administrator prompt and try again.",
                 ["log_driver_skipped"] = "ℹ️ Driver installation skipped by user",
                 ["log_driver_unavailable_warn"] = "⚠️ USB sharing functionality will not be available without driver",
                 ["log_service_reinitialized"] = "🔄 Service reinitialized",
@@ -339,8 +343,8 @@ public partial class LocalizationService
                 ["log_share_all_result"] = "⚡ Shared {0}/{1} devices.",
                 ["log_ip_copied"] = "📋 Server IP copied to clipboard: {0} (TCP port 3240)",
                 ["log_client_launched"] = "🔗 USBAnywhere Client launched ({0}) — Server IP {1} copied to clipboard.",
-                ["log_uninstalling_driver"] = "🗑️ Uninstalling usbipd-win driver...",
-                ["log_driver_uninstalled"] = "✅ usbipd-win driver uninstalled.",
+                ["log_uninstalling_driver"] = "🗑️ Removing the USB driver...",
+                ["log_driver_uninstalled"] = "✅ USB driver removed",
                 ["log_checking_updates"] = "🔍 Checking for updates...",
                 ["log_update_status"] = "📊 Current version: v{0} | Latest: v{1}",
                 ["log_update_available"] = "⬆️ Update available: v{0}",
@@ -361,9 +365,13 @@ public partial class LocalizationService
 
                 // Driver Prompts
                 ["driver_missing_title"] = "Driver Not Found",
-                ["driver_missing_prompt"] = "The usbipd-win driver is not installed.\n\nThis component is required to share USB devices over the network with USBAnywhere clients.\n\nWould you like to install the driver now?",
-                ["driver_uninstall_title"] = "Uninstall usbipd-win",
-                ["driver_uninstall_prompt"] = "This will uninstall the usbipd-win driver and stop USB/IP sharing.\n\nAre you sure?",
+                ["driver_missing_prompt"] = "The USB driver is missing.\n\nThis component is required to share USB devices over the network with USBAnywhere clients.\n\nWould you like to install the driver now?",
+                ["log_legacy_found"] = "⚠️ usbipd-win is installed and holds the port. It must be replaced.",
+                ["legacy_replace_title"] = "Replace usbipd-win",
+                ["legacy_replace_prompt"] = "USBAnywhere no longer needs usbipd-win: it now shares USB devices by itself.\n\nusbipd-win will be uninstalled and the devices you were sharing will be kept. If you use it with WSL or other programs, it will stop working there.\n\nContinue?",
+                ["log_driver_reboot"] = "🔄 Restart Windows to finish the installation",
+                ["driver_uninstall_title"] = "Remove the USB driver",
+                ["driver_uninstall_prompt"] = "The USB driver will be removed and you will stop sharing devices.\n\nAre you sure?",
 
                 // Client Launch Prompt
                 ["client_prompt_title"] = "USBAnywhere Ecosystem",
