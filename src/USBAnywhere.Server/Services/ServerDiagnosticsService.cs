@@ -62,12 +62,12 @@ public static class ServerDiagnosticsService
             sb.AppendLine($"=== USBAnywhere Server Diagnostic Report ({DateTimeOffset.Now:O}) ===");
             sb.AppendLine($"Version: {resolvedVersion}");
             sb.AppendLine($"OS: {Environment.OSVersion} ({(Environment.Is64BitOperatingSystem ? "64-bit" : "32-bit")})");
-            sb.AppendLine($"Primary IP: {(string.IsNullOrWhiteSpace(primaryIp) ? "unknown" : primaryIp)}");
-            sb.AppendLine($"Logs Directory: {resolvedLogsDir}");
+            sb.AppendLine($"Primary IP: {(string.IsNullOrWhiteSpace(primaryIp) ? "unknown" : RedactSensitiveText(primaryIp))}");
+            sb.AppendLine($"Logs Directory: {RedactSensitiveText(resolvedLogsDir)}");
             sb.AppendLine();
-            sb.AppendLine(string.IsNullOrWhiteSpace(pathDiagnosticsText)
+            sb.AppendLine(RedactSensitiveText(string.IsNullOrWhiteSpace(pathDiagnosticsText)
                 ? PathService.GetDiagnosticReport()
-                : pathDiagnosticsText);
+                : pathDiagnosticsText));
             sb.AppendLine();
 
             if (settings != null)
@@ -76,7 +76,7 @@ public static class ServerDiagnosticsService
                 sb.AppendLine($"  AutoBindEnabled: {settings.AutoBindEnabled}");
                 sb.AppendLine($"  AutoBindDevicesCount: {settings.AutoBindDevices?.Count ?? 0}");
                 sb.AppendLine($"  AutoUnbindOnDisconnect: {settings.AutoUnbindOnDisconnect}");
-                sb.AppendLine($"  BindAddress: {(string.IsNullOrWhiteSpace(settings.BindAddress) ? "0.0.0.0" : settings.BindAddress)}");
+                sb.AppendLine($"  BindAddress: {(string.IsNullOrWhiteSpace(settings.BindAddress) ? "0.0.0.0" : RedactSensitiveText(settings.BindAddress))}");
                 sb.AppendLine($"  TlsTunnelEnabled: {settings.TlsTunnelEnabled}");
                 sb.AppendLine($"  TlsPort: {settings.TlsPort}");
                 sb.AppendLine($"  EnforceSessionIsolation: {settings.EnforceSessionIsolation}");
@@ -93,7 +93,7 @@ public static class ServerDiagnosticsService
             {
                 foreach (var d in devices)
                 {
-                    sb.AppendLine($"  {d.BusId} [{d.VidPid}] {d.Description} | Status={d.Status} | Exported={d.IsExported} | Rev={d.Revision}");
+                    sb.AppendLine($"  {d.BusId} [{d.VidPid}] {RedactSensitiveText(d.Description)} | Status={RedactSensitiveText(d.Status)} | Exported={d.IsExported} | Rev={d.Revision}");
                 }
             }
             sb.AppendLine();
@@ -102,7 +102,7 @@ public static class ServerDiagnosticsService
             {
                 File.WriteAllText(
                     Path.Combine(staging, "ui_activity.log"),
-                    string.Join(Environment.NewLine, recentUiLogs),
+                    string.Join(Environment.NewLine, recentUiLogs.Select(RedactSensitiveText)),
                     new UTF8Encoding(false));
             }
 
@@ -110,7 +110,7 @@ public static class ServerDiagnosticsService
             {
                 File.WriteAllText(
                     Path.Combine(staging, "usbipd_list.txt"),
-                    usbipdRawList,
+                    RedactSensitiveText(usbipdRawList),
                     new UTF8Encoding(false));
             }
 
@@ -123,12 +123,12 @@ public static class ServerDiagnosticsService
                     string fileName = Path.GetFileName(logFile);
                     try
                     {
-                        CopyFileShared(logFile, Path.Combine(staging, fileName));
+                        CopyFileSharedRedacted(logFile, Path.Combine(staging, fileName));
                         includedLogs.Add(fileName);
                     }
                     catch (Exception ex)
                     {
-                        copyWarnings.Add($"{fileName}: {ex.Message}");
+                        copyWarnings.Add($"{fileName}: {RedactSensitiveText(ex.Message)}");
                     }
                 }
             }
@@ -154,44 +154,37 @@ public static class ServerDiagnosticsService
         }
     }
 
-    public static async Task<string?> TryCaptureUsbipdListAsync(CancellationToken ct = default)
+    public static string BuildNativeDeviceListSnapshot()
     {
         try
         {
-            string programFilesPath = @"C:\Program Files\usbipd-win\usbipd.exe";
-            string exe = File.Exists(programFilesPath) ? programFilesPath : "usbipd";
-            var psi = new ProcessStartInfo
+            var devices = NativeUsbEnumerator.EnumerateDevices();
+            var sb = new StringBuilder();
+            sb.AppendLine("BUSID     VID:PID    REV   CATEGORY       NAME");
+            foreach (var d in devices)
             {
-                FileName = exe,
-                Arguments = "list",
-                UseShellExecute = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                CreateNoWindow = true
-            };
-            using var proc = Process.Start(psi);
-            if (proc == null)
-                return null;
-
-            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            timeoutCts.CancelAfter(3000);
-            string stdout = await proc.StandardOutput.ReadToEndAsync(timeoutCts.Token);
-            string stderr = await proc.StandardError.ReadToEndAsync(timeoutCts.Token);
-            await proc.WaitForExitAsync(timeoutCts.Token);
-            string combined = string.IsNullOrWhiteSpace(stderr) ? stdout : $"{stdout}\n[stderr]\n{stderr}";
-            return string.IsNullOrWhiteSpace(combined) ? null : combined.Trim();
+                sb.AppendLine($"{d.BusId,-9} {d.VendorId:X4}:{d.ProductId:X4}  {d.Revision,-4}  {d.Category,-14} {RedactSensitiveText(d.FriendlyName)}");
+            }
+            return sb.ToString().TrimEnd();
         }
-        catch
+        catch (Exception ex)
         {
-            return null;
+            return $"Enumeration failed: {RedactSensitiveText(ex.Message)}";
         }
     }
 
-    private static void CopyFileShared(string sourcePath, string destinationPath)
+    public static Task<string?> TryCaptureUsbipdListAsync(CancellationToken ct = default) =>
+        Task.Run<string?>(() => BuildNativeDeviceListSnapshot(), ct);
+
+    private static void CopyFileSharedRedacted(string sourcePath, string destinationPath)
     {
         using var src = new FileStream(sourcePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        using var reader = new StreamReader(src, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
         using var dst = new FileStream(destinationPath, FileMode.Create, FileAccess.Write, FileShare.None);
-        src.CopyTo(dst);
+        using var writer = new StreamWriter(dst, new UTF8Encoding(false));
+        string? line;
+        while ((line = reader.ReadLine()) != null)
+            writer.WriteLine(RedactSensitiveText(line));
     }
 
     public static string MaskSerial(string? serial)
@@ -202,9 +195,9 @@ public static class ServerDiagnosticsService
         string s = serial.Trim();
         if (s.Length <= 6)
             return "****";
-        if (s.Length <= 9)
-            return $"{s[..2]}****{s[^2..]}";
-        return $"{s[..4]}****{s[^4..]}";
+        if (s.Length <= 11)
+            return $"****{s[^2..]}";
+        return $"{s[..2]}****{s[^2..]}";
     }
 
     public static string RedactSensitiveText(string? input)
@@ -215,7 +208,7 @@ public static class ServerDiagnosticsService
         string text = input;
         text = System.Text.RegularExpressions.Regex.Replace(
             text,
-            @"[A-Za-z]:\\Users\\[^\\\r\n""']+",
+            @"[A-Za-z]:[\\/]+Users[\\/]+[^\\/\r\n""']+",
             @"%USERPROFILE%",
             System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         text = System.Text.RegularExpressions.Regex.Replace(
@@ -224,17 +217,37 @@ public static class ServerDiagnosticsService
             "~");
         text = System.Text.RegularExpressions.Regex.Replace(
             text,
-            @"\b(?:192\.168\.\d{1,3}\.\d{1,3}|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})\b",
+            @"\\\\[A-Za-z0-9._-]+\\[^\s""']+",
+            "[UNC_PATH]");
+        text = System.Text.RegularExpressions.Regex.Replace(
+            text,
+            @"\b(?:192\.168\.\d{1,3}\.\d{1,3}|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}|169\.254\.\d{1,3}\.\d{1,3}|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3})\b",
             "[LAN_IP]");
         text = System.Text.RegularExpressions.Regex.Replace(
             text,
-            @"(?i)\b(token|authorization|secret|password|pin)(\s*[:=]\s*)([^\s,;""]+)",
+            @"(?i)\b(?:fe80|fc[0-9a-f]{2}|fd[0-9a-f]{2}):[0-9a-f:]+\b",
+            "[LAN_IP]");
+        text = System.Text.RegularExpressions.Regex.Replace(
+            text,
+            @"(?i)\b(authorization)(\s*[:=]\s*)(?:(?:bearer|basic|token)\s+)?([^\s,;""']+)",
+            "$1$2[REDACTED]");
+        text = System.Text.RegularExpressions.Regex.Replace(
+            text,
+            @"(?i)\b(api[_-]?key|token|secret|password|pin)(\s*[:=]\s*)([^\s,;""']+)",
             "$1$2[REDACTED]");
         text = System.Text.RegularExpressions.Regex.Replace(
             text,
             @"https?://[^\s""']*hook[^\s""']*",
             "[REDACTED_WEBHOOK]",
             System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        text = System.Text.RegularExpressions.Regex.Replace(
+            text,
+            @"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b",
+            "[EMAIL]");
+        text = System.Text.RegularExpressions.Regex.Replace(
+            text,
+            @"\b(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}\b",
+            "[MAC]");
         return text;
     }
 
@@ -329,7 +342,15 @@ public static class ServerDiagnosticsService
         const string footer = "\n\n_(Full masked report was copied to your clipboard — paste below if truncated.)_";
         string body = string.IsNullOrWhiteSpace(markdownReport) ? string.Empty : markdownReport;
         if (body.Length > 950)
-            body = body[..950] + "...";
+        {
+            int cut = 950;
+            if (char.IsHighSurrogate(body[cut - 1]))
+                cut--;
+            body = body[..cut];
+            if (CountTripleBackticks(body) % 2 == 1)
+                body += "\n```";
+            body += "...";
+        }
         body += footer;
 
         string url = $"https://github.com/{repoSlug}/issues/new?title={Uri.EscapeDataString(title)}&body={Uri.EscapeDataString(body)}";
@@ -339,5 +360,17 @@ public static class ServerDiagnosticsService
             url = $"https://github.com/{repoSlug}/issues/new?title={Uri.EscapeDataString(title)}&body={Uri.EscapeDataString(shortBody)}";
         }
         return url;
+    }
+
+    private static int CountTripleBackticks(string text)
+    {
+        int count = 0;
+        int idx = 0;
+        while ((idx = text.IndexOf("```", idx, StringComparison.Ordinal)) >= 0)
+        {
+            count++;
+            idx += 3;
+        }
+        return count;
     }
 }

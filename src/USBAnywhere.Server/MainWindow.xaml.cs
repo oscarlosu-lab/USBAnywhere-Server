@@ -23,7 +23,7 @@ using WinForms = System.Windows.Forms;
 namespace USBAnywhere.Server;
 
 /// <summary>
-/// GUI Wrapper for usbipd-win — Part of the USBAnywhere v3.0 Ecosystem
+/// Main window of the built-in USB/IP server — Part of the USBAnywhere ecosystem
 /// </summary>
 public partial class MainWindow : Window
 {
@@ -337,15 +337,16 @@ public partial class MainWindow : Window
 
     private async Task CheckDriverAndRefreshAsync(bool forceInstall = false)
     {
-        if (!_driverInstaller.IsUsbipdInstalled())
+        if (!_driverInstaller.IsReady())
         {
-            AddLocalizedLog("log_driver_not_installed");
+            bool replacing = LegacyUsbipdRemover.IsInstalled();
+            AddLocalizedLog(replacing ? "log_legacy_found" : "log_driver_not_installed");
 
             bool shouldInstall = forceInstall;
             if (!shouldInstall)
             {
-                var promptMsg = _localization.GetText("driver_missing_prompt", _currentLanguage);
-                var promptTitle = _localization.GetText("driver_missing_title", _currentLanguage);
+                var promptMsg = _localization.GetText(replacing ? "legacy_replace_prompt" : "driver_missing_prompt", _currentLanguage);
+                var promptTitle = _localization.GetText(replacing ? "legacy_replace_title" : "driver_missing_title", _currentLanguage);
 
                 var result = System.Windows.MessageBox.Show(
                     promptMsg,
@@ -368,7 +369,7 @@ public partial class MainWindow : Window
                 }
                 else
                 {
-                    AddLocalizedLog("log_driver_install_fail");
+                    AddLocalizedLog(_driverInstaller.RebootRequired ? "log_driver_reboot" : "log_driver_install_fail");
                     UpdateStatus();
                     return;
                 }
@@ -525,7 +526,7 @@ public partial class MainWindow : Window
 
     private void UpdateStatus()
     {
-        if (_usbipdService.IsUsbipdAvailable)
+        if (_usbipdService.IsServerRunning)
         {
             int activePort = SettingsService.Current.UsbipPort > 0 ? SettingsService.Current.UsbipPort : 3240;
             statusIndicator.Fill = new SolidColorBrush(Color.FromRgb(0, 210, 106));
@@ -656,8 +657,13 @@ public partial class MainWindow : Window
             if (!string.Equals(previousBind, SettingsService.Current.BindAddress, StringComparison.OrdinalIgnoreCase))
             {
                 _discoveryService.Restart();
+                _usbipdService.RestartNativeServer();
                 _portForwarderService?.Dispose();
                 _portForwarderService = null;
+            }
+            else
+            {
+                _usbipdService.RestartNativeServer();
             }
             SyncPortForwarderWithSettings();
             int effectivePort = SettingsService.Current.UsbipPort is >= 1024 and <= 65535 ? SettingsService.Current.UsbipPort : 3240;
@@ -681,30 +687,11 @@ public partial class MainWindow : Window
 
     private void SyncPortForwarderWithSettings()
     {
-        int port = SettingsService.Current.UsbipPort is >= 1024 and <= 65535 ? SettingsService.Current.UsbipPort : 3240;
-        if (port == 3240)
+        // Native USB/IP server binds directly to SettingsService.Current.UsbipPort; no forwarder needed.
+        if (_portForwarderService != null)
         {
-            if (_portForwarderService != null)
-            {
-                _portForwarderService.Dispose();
-                _portForwarderService = null;
-            }
-            return;
-        }
-
-        if (_portForwarderService == null || !_portForwarderService.IsRunning || _portForwarderService.ListenPort != port)
-        {
-            _portForwarderService?.Dispose();
-            try
-            {
-                _portForwarderService = new TcpPortForwarderService(port, 3240);
-                _portForwarderService.Start();
-            }
-            catch (Exception ex)
-            {
-                LogService.Error($"Failed to start custom USB/IP port forwarder on port {port}: {ex.Message}");
-                _portForwarderService = null;
-            }
+            _portForwarderService.Dispose();
+            _portForwarderService = null;
         }
     }
 
@@ -721,7 +708,9 @@ public partial class MainWindow : Window
             string appVersion = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "3.7.1";
             var devicesSnapshot = _deviceCollection.ToList();
             string[] recentLogs = txtLog.Text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
-            string driverStatus = _driverInstaller.IsUsbipdInstalled() ? "Installed" : "Missing";
+            string driverStatus = _driverInstaller.IsReady()
+                ? "Installed"
+                : (LegacyUsbipdRemover.IsInstalled() ? "Legacy usbipd-win (needs replace)" : "Missing");
 
             string markdown = ServerDiagnosticsService.BuildRedactedMarkdownReport(
                 appName: "USBAnywhere Server",
@@ -1326,14 +1315,6 @@ public partial class MainWindow : Window
             var parts = message.Split(' ');
             var busId = parts.Length > 2 ? parts[2] : "";
             AddLocalizedLog("log_device_stopped", busId);
-        }
-        else if (message.Contains("usbipd-win installed successfully", StringComparison.OrdinalIgnoreCase))
-        {
-            AddLocalizedLog("log_driver_installed_ok");
-        }
-        else if (message.Contains("usbipd-win uninstalled", StringComparison.OrdinalIgnoreCase))
-        {
-            AddLocalizedLog("log_driver_uninstalled");
         }
         else
         {

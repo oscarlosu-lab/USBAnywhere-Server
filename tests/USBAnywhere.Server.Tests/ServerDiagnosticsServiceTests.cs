@@ -21,7 +21,7 @@ public class ServerDiagnosticsServiceTests
         {
             using (var lockWriter = new FileStream(lockedLog, FileMode.Create, FileAccess.Write, FileShare.ReadWrite))
             {
-                byte[] bytes = new UTF8Encoding(false).GetBytes("[12:00:00.000] [INFO] Server active\n");
+                byte[] bytes = new UTF8Encoding(false).GetBytes("[12:00:00.000] [INFO] Server active 192.168.1.47 C:\\Users\\alice\\logs Authorization: Bearer SECRET_JWT\n");
                 lockWriter.Write(bytes, 0, bytes.Length);
                 lockWriter.Flush();
 
@@ -49,13 +49,13 @@ public class ServerDiagnosticsServiceTests
 
                 string created = ServerDiagnosticsService.ExportDiagnosticBundle(
                     outputZipPath: outZip,
-                    recentUiLogs: new[] { "ui line 1" },
-                    primaryIp: "198.51.100.50",
+                    recentUiLogs: new[] { "ui line 1 192.168.1.47 Authorization: Bearer SECRET_JWT" },
+                    primaryIp: "192.168.1.47",
                     devices: devices,
                     settings: settings,
                     logsDirectory: tempRoot,
                     appVersion: "3.5.8",
-                    pathDiagnosticsText: "Mode: Portable",
+                    pathDiagnosticsText: @"Mode: Portable C:\Users\alice\app",
                     usbipdRawList: "BUSID  VID:PID  DEVICE");
 
                 Assert.True(File.Exists(created));
@@ -67,14 +67,23 @@ public class ServerDiagnosticsServiceTests
             Assert.NotNull(zip.GetEntry("usbipd_list.txt"));
             Assert.NotNull(zip.GetEntry("usbanywhere-server_test.log"));
 
+            foreach (string entryName in new[] { "summary.txt", "ui_activity.log", "usbanywhere-server_test.log" })
+            {
+                using var srEntry = new StreamReader(zip.GetEntry(entryName)!.Open(), Encoding.UTF8);
+                string text = srEntry.ReadToEnd();
+                Assert.DoesNotContain("192.168.1.47", text);
+                Assert.DoesNotContain("alice", text);
+                Assert.DoesNotContain("SECRET_JWT", text);
+                Assert.DoesNotContain("9876", text);
+                Assert.DoesNotContain("SUPER_SECRET_TOKEN_XYZ", text);
+                Assert.DoesNotContain("https://hooks.example.com/secret", text);
+            }
+
             using var sr = new StreamReader(zip.GetEntry("summary.txt")!.Open(), Encoding.UTF8);
             string summary = sr.ReadToEnd();
             Assert.Contains("3.5.8", summary);
             Assert.Contains("HasControlToken: True", summary);
             Assert.Contains("HasWebhook: True", summary);
-            Assert.DoesNotContain("9876", summary);
-            Assert.DoesNotContain("SUPER_SECRET_TOKEN_XYZ", summary);
-            Assert.DoesNotContain("https://hooks.example.com/secret", summary);
         }
         finally
         {
@@ -139,7 +148,7 @@ public class ServerDiagnosticsServiceTests
             recentUiLogs: new[] { "Connected 192.168.1.99 token=ABC123" });
 
         Assert.Contains("# USBAnywhere Server Diagnostic Report", md);
-        Assert.Contains("DEV1****6789", md);
+        Assert.Contains("DE****89", md);
         Assert.DoesNotContain("DEV123456789", md);
         Assert.DoesNotContain("192.168.1.99", md);
         Assert.DoesNotContain("alice", md);

@@ -13,13 +13,21 @@ using Microsoft.Win32;
 namespace USBAnywhere.Server.Services;
 
 /// <summary>
-/// Handles automatic installation of usbipd-win if not present
+/// Installs and removes the signed USB capture drivers used by the built-in server
 /// </summary>
 public class DriverInstaller
 {
     public event EventHandler<string>? LogMessage;
 
-    public bool IsUsbipdInstalled() => GetInstalledUsbipdPath() != null;
+    /// <summary>Set when Windows must restart before the new drivers can load.</summary>
+    public bool RebootRequired { get; private set; }
+
+    /// <summary>True when the drivers are ours to use: a leftover usbipd-win still has to be replaced.</summary>
+    public bool IsReady() => IsUsbipdInstalled() && !LegacyUsbipdRemover.IsInstalled();
+
+    public bool IsUsbipdInstalled() =>
+        NativeVBoxDriverInstaller.IsVBoxUsbMonServiceInstalled() ||
+        NativeVBoxDriverInstaller.IsVBoxUsbMonReachable();
 
     public static (Version? DriverVersion, bool IsAffectedByVBox722Bsod, string? Advisory) EvaluateVBoxUsbDriverInf(string? infContent)
     {
@@ -87,44 +95,60 @@ public class DriverInstaller
 
     public async Task<bool> InstallUsbipdAsync()
     {
-        var msiPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "drivers", "usbipd-win.msi");
+        var driversDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "drivers");
+        var infPath = Path.Combine(driversDir, "VBoxUSB.inf");
 
-        if (!File.Exists(msiPath))
+        if (!File.Exists(infPath))
         {
-            Log("❌ MSI installer not found in drivers folder");
+            Log("❌ Signed VBoxUSB.inf driver not found in drivers folder");
             return false;
         }
 
-        Log("📦 Installing usbipd-win driver...");
+        try
+        {
+            var adv = EvaluateVBoxUsbDriverInf(File.ReadAllText(infPath));
+            if (!string.IsNullOrWhiteSpace(adv.Advisory))
+                Log($"⚠️ {adv.Advisory}");
+        }
+        catch { }
+
+        Log("📦 Installing signed VBoxUSB kernel drivers (native Win32 SCM/PnP)...");
 
         try
         {
-            bool isAdmin = IsRunningAsAdmin();
+            if (IsRunningAsAdmin())
+            {
+                var (ok, msg) = await Task.Run(() => NativeVBoxDriverInstaller.InstallSignedDrivers(driversDir));
+                RebootRequired = msg == NativeVBoxDriverInstaller.RebootRequiredMessage;
+                Log(ok ? $"✅ {msg}" : $"❌ {msg}");
+                return ok;
+            }
+
+            var exePath = Environment.ProcessPath;
+            if (string.IsNullOrEmpty(exePath)) return false;
+
             var psi = new ProcessStartInfo
             {
-                FileName = Path.Combine(Environment.SystemDirectory, "msiexec.exe"),
-                Arguments = $"/i \"{msiPath}\" /quiet /norestart",
-                UseShellExecute = !isAdmin,
-                Verb = isAdmin ? "" : "runas",
-                WindowStyle = ProcessWindowStyle.Hidden,
-                CreateNoWindow = isAdmin
+                FileName = exePath,
+                Arguments = "--install-vbox-drivers",
+                UseShellExecute = true,
+                Verb = "runas",
+                WindowStyle = ProcessWindowStyle.Hidden
             };
 
             using var process = Process.Start(psi);
             if (process == null) return false;
-
             await process.WaitForExitAsync();
 
-            if (process.ExitCode == 0 || process.ExitCode == 3010)
+            if (process.ExitCode == 0)
             {
-                Log("✅ usbipd-win installed successfully!");
+                Log("✅ Signed VBoxUSB kernel drivers installed and started!");
                 return true;
             }
-            else
-            {
-                Log($"❌ Installation failed with exit code: {process.ExitCode}");
-                return false;
-            }
+
+            RebootRequired = process.ExitCode == NativeVBoxDriverInstaller.RebootRequiredExitCode;
+            Log($"❌ Driver installation failed with exit code: {process.ExitCode}");
+            return false;
         }
         catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
         {
@@ -138,117 +162,43 @@ public class DriverInstaller
         }
     }
 
-    private Task<bool> RestartAsAdminForInstall()
-    {
-        try
-        {
-            var exePath = Environment.ProcessPath;
-            if (string.IsNullOrEmpty(exePath)) return Task.FromResult(false);
-
-            var psi = new ProcessStartInfo
-            {
-                FileName = exePath,
-                Arguments = "--install-driver",
-                UseShellExecute = true,
-                Verb = "runas"
-            };
-
-            Process.Start(psi);
-            Environment.Exit(0);
-            return Task.FromResult(true);
-        }
-        catch
-        {
-            Log("❌ Failed to restart as administrator");
-            return Task.FromResult(false);
-        }
-    }
-
     private void Log(string message) =>
         LogMessage?.Invoke(this, message);
 
     public async Task<bool> UninstallUsbipdAsync()
     {
-        Log("🗑️ Uninstalling usbipd-win...");
+        Log("🗑️ Removing VBoxUSBMon driver service...");
 
-        bool isAdmin = IsRunningAsAdmin();
         try
         {
+            if (IsRunningAsAdmin())
+            {
+                var (ok, msg) = await Task.Run(() => NativeVBoxDriverInstaller.UninstallVBoxUsbMonService());
+                Log(ok ? $"✅ {msg}" : $"❌ {msg}");
+                return ok;
+            }
+
+            var exePath = Environment.ProcessPath;
+            if (string.IsNullOrEmpty(exePath)) return false;
+
             var psi = new ProcessStartInfo
             {
-                FileName = "winget",
-                Arguments = "uninstall --id dorssel.usbipd-win --silent --disable-interactivity --accept-source-agreements",
-                UseShellExecute = !isAdmin,
-                Verb = isAdmin ? "" : "runas",
-                WindowStyle = ProcessWindowStyle.Hidden,
-                CreateNoWindow = isAdmin,
-                RedirectStandardOutput = isAdmin,
-                RedirectStandardError = isAdmin
-            };
-
-            using var process = Process.Start(psi);
-            if (process == null)
-            {
-                return await UninstallViaMsiexec();
-            }
-
-            await process.WaitForExitAsync();
-
-            if (process.ExitCode == 0)
-            {
-                Log("✅ usbipd-win uninstalled successfully");
-                return true;
-            }
-            else
-            {
-                return await UninstallViaMsiexec();
-            }
-        }
-        catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
-        {
-            Log("⚠️ Administrator elevation cancelled by user");
-            return false;
-        }
-        catch
-        {
-            return await UninstallViaMsiexec();
-        }
-    }
-
-    private async Task<bool> UninstallViaMsiexec()
-    {
-        try
-        {
-            string? productCode = FindMsiProductCode();
-            if (string.IsNullOrEmpty(productCode))
-            {
-                Log("⚠️ usbipd-win MSI product code not found in registry.");
-                return false;
-            }
-
-            Log($"📦 Uninstalling via msiexec for {productCode}...");
-            bool isAdmin = IsRunningAsAdmin();
-            var psi = new ProcessStartInfo
-            {
-                FileName = Path.Combine(Environment.SystemDirectory, "msiexec.exe"),
-                Arguments = $"/x {productCode} /quiet /norestart",
-                UseShellExecute = !isAdmin,
-                Verb = isAdmin ? "" : "runas",
-                WindowStyle = ProcessWindowStyle.Hidden,
-                CreateNoWindow = isAdmin
+                FileName = exePath,
+                Arguments = "--uninstall-vbox-drivers",
+                UseShellExecute = true,
+                Verb = "runas",
+                WindowStyle = ProcessWindowStyle.Hidden
             };
 
             using var process = Process.Start(psi);
             if (process == null) return false;
-
             await process.WaitForExitAsync();
-            if (process.ExitCode == 0 || process.ExitCode == 3010)
+
+            if (process.ExitCode == 0)
             {
-                Log("✅ usbipd-win uninstalled via MSI.");
+                Log("✅ VBoxUSBMon driver service removed.");
                 return true;
             }
-
-            Log($"❌ msiexec uninstall exited with code: {process.ExitCode}");
             return false;
         }
         catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
@@ -261,39 +211,5 @@ public class DriverInstaller
             Log($"❌ Uninstall failed: {ex.Message}");
             return false;
         }
-    }
-
-    private static string? FindMsiProductCode()
-    {
-        string[] subkeys = {
-            @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall",
-            @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall"
-        };
-
-        foreach (var subkey in subkeys)
-        {
-            using var root = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(subkey);
-            if (root == null) continue;
-
-            foreach (var subName in root.GetSubKeyNames())
-            {
-                using var appKey = root.OpenSubKey(subName);
-                if (appKey == null) continue;
-
-                var displayName = appKey.GetValue("DisplayName")?.ToString() ?? "";
-                if (displayName.Contains("usbipd-win", StringComparison.OrdinalIgnoreCase))
-                {
-                    if (subName.StartsWith("{") && subName.EndsWith("}"))
-                    {
-                        return subName;
-                    }
-
-                    var uninstallStr = appKey.GetValue("UninstallString")?.ToString() ?? "";
-                    var match = System.Text.RegularExpressions.Regex.Match(uninstallStr, @"\{[0-9a-fA-F\-]+\}");
-                    if (match.Success) return match.Value;
-                }
-            }
-        }
-        return null;
     }
 }

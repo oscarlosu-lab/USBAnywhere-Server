@@ -4,9 +4,12 @@
 // Licensed under GPL v3
 // ─────────────────────────────────────────────────────────────────────────────
 
+using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
+using System.Net;
+using System.Net.Sockets;
 using System.Security.Principal;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -16,23 +19,29 @@ using USBAnywhere.Server.Models;
 namespace USBAnywhere.Server.Services;
 
 /// <summary>
-/// Industrial wrapper for usbipd.exe commands
+/// Pure native C# USB/IP server & SetupAPI enumerator backed by untouched signed VBoxUSB drivers.
+/// Zero usbipd.exe dependency.
 /// </summary>
 public class UsbipdService : IDisposable
 {
-    private string _usbipdPath = "usbipd.exe";
-    private Dictionary<string, string> _wmiDeviceCache = new();
-    private Dictionary<string, string> _wmiRevCache = new();
-    private IReadOnlyDictionary<string, UsbHardwareMetadata> _hardwareMetadataCache = new Dictionary<string, UsbHardwareMetadata>(StringComparer.OrdinalIgnoreCase);
-    private Dictionary<string, IReadOnlyList<string>> _gameControllerNameCache = new(StringComparer.OrdinalIgnoreCase);
-    private DateTime _lastWmiCacheUpdate = DateTime.MinValue;
-    private readonly object _wmiCacheLock = new();
+    private readonly VBoxUsbCaptureManager _captureManager;
+    private const ushort CapturedVendorId = 0x80EE;
+    private const ushort CapturedProductId = 0xCAFE;
+    private readonly SharedDeviceRegistry _shared;
+    private readonly ConcurrentDictionary<string, NativeUsbDeviceInfo> _captured = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, UsbHubDeviceDetails> _hubDetails = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, string> _attachedClientIps = new(StringComparer.OrdinalIgnoreCase);
+    private NativeUsbipTcpServer? _tcpServer;
+    private Dictionary<string, NativeUsbDeviceInfo> _lastDevices = new(StringComparer.OrdinalIgnoreCase);
+    private readonly object _devicesLock = new();
+    private readonly object _serverLock = new();
+    private bool _disposed;
 
     public void InvalidateWmiCache()
     {
-        lock (_wmiCacheLock)
+        lock (_devicesLock)
         {
-            _lastWmiCacheUpdate = DateTime.MinValue;
+            _lastDevices.Clear();
         }
     }
 
@@ -163,191 +172,247 @@ public class UsbipdService : IDisposable
 
     public event EventHandler<string>? LogMessage;
     public bool IsUsbipdAvailable { get; private set; }
+    public int BoundPort => _tcpServer?.BoundPort ?? 0;
 
     public UsbipdService()
     {
+        _captureManager = new VBoxUsbCaptureManager(Log);
+        _shared = new SharedDeviceRegistry(SettingsService.Current.SharedDeviceInstanceIds, ids =>
+        {
+            SettingsService.Current.SharedDeviceInstanceIds = ids;
+            SettingsService.Save();
+        });
+        ImportUsbipdWinShares();
         Initialize();
     }
 
     private void Initialize()
     {
-        var installedPath = DriverInstaller.GetInstalledUsbipdPath();
-        var bundledPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "drivers", "usbipd.exe");
+        IsUsbipdAvailable =
+            NativeVBoxDriverInstaller.IsVBoxUsbMonServiceInstalled() ||
+            NativeVBoxDriverInstaller.IsVBoxUsbMonReachable();
 
-        if (installedPath != null)
-        {
-            _usbipdPath = installedPath;
-            IsUsbipdAvailable = true;
-        }
-        else if (IsUsbipdRegistryPresent() && CheckUsbipdInPath())
-        {
-            _usbipdPath = "usbipd.exe";
-            IsUsbipdAvailable = true;
-        }
-        else if (IsUsbipdRegistryPresent() && File.Exists(bundledPath))
-        {
-            _usbipdPath = bundledPath;
-            IsUsbipdAvailable = CheckExecutable(bundledPath);
-        }
-        else
-        {
-            _usbipdPath = "usbipd.exe";
-            IsUsbipdAvailable = false;
-        }
+        if (IsUsbipdAvailable)
+            StartOrRestartNativeServer();
     }
 
-    private static bool IsUsbipdRegistryPresent()
+    /// <summary>False while another program holds the port or the server could not start.</summary>
+    public bool IsServerRunning
     {
-        try
-        {
-            using var key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\usbipd-win");
-            using var devices = key?.OpenSubKey("Devices");
-            return devices != null;
-        }
-        catch
-        {
-            return false;
-        }
+        get { lock (_serverLock) return _tcpServer is { IsRunning: true }; }
     }
 
     public void Reinitialize() => Initialize();
 
-    private static bool CheckUsbipdInPath() => CheckExecutable("usbipd.exe");
+    public void RestartNativeServer() => StartOrRestartNativeServer();
 
-    private static bool CheckExecutable(string fileName)
+    private void StartOrRestartNativeServer()
     {
-        try
+        lock (_serverLock)
         {
-            var psi = new ProcessStartInfo
+            if (_disposed) return;
+            try { _tcpServer?.StopAsync().GetAwaiter().GetResult(); } catch { }
+            try { _tcpServer?.Dispose(); } catch { }
+            _tcpServer = null;
+
+            if (!OperatingSystem.IsWindows())
+                return;
+
+            var settings = SettingsService.Current;
+            IPAddress bindAddr = SecurityHelper.ResolveBindAddress(settings.BindAddress);
+            int port = settings.UsbipPort is >= 1024 and <= 65535 ? settings.UsbipPort : 3240;
+
+            var server = new NativeUsbipTcpServer(
+                listExported: GetExportedSharedDescriptors,
+                openTransport: OpenCapturedTransportAsync,
+                log: Log,
+                authorizeClient: AuthorizeRemoteClient,
+                onDeviceAttachmentChanged: OnAttachmentChanged);
+
+            try
             {
-                FileName = fileName,
-                Arguments = "--version",
-                UseShellExecute = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                CreateNoWindow = true
-            };
-            using var process = Process.Start(psi);
-            if (process != null)
+                server.Start(bindAddr, port);
+                _tcpServer = server;
+            }
+            catch (SocketException ex)
             {
-                process.WaitForExit(3000);
-                return process.ExitCode == 0;
+                server.Dispose();
+                Log($"⚠️ Could not bind native USB/IP server on {bindAddr}:{port}: {ex.Message}");
+            }
+            catch (Exception ex)
+            {
+                server.Dispose();
+                Log($"⚠️ Native USB/IP server failed to start: {ex.Message}");
             }
         }
-        catch { }
-        return false;
+    }
+
+    /// <summary>Keeps what the user had shared with usbipd-win, once, when upgrading from it.</summary>
+    private void ImportUsbipdWinShares()
+    {
+        if (SettingsService.Current.UsbipdWinSharesImported || !OperatingSystem.IsWindows())
+            return;
+        try
+        {
+            using var devices = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\usbipd-win\Devices");
+            if (devices == null) return;
+            var ids = devices.GetSubKeyNames()
+                .Select(name =>
+                {
+                    using var key = devices.OpenSubKey(name);
+                    return key?.GetValue("InstanceId") as string ?? "";
+                })
+                .Where(id => id.Length > 0)
+                .ToArray();
+            SettingsService.Current.UsbipdWinSharesImported = true;
+            _shared.Add(ids);
+            SettingsService.Save();
+        }
+        catch (Exception ex)
+        {
+            Log($"⚠️ Could not import usbipd-win shares: {ex.Message}");
+        }
     }
 
     /// <summary>
-    /// Get list of USB devices using usbipd list + WMI enrichment (Async)
+    /// While captured, Windows lists a device as 80EE:CAFE. Put its real identity back, so it keeps its name,
+    /// its VID/PID and its share while a client is using it.
+    /// </summary>
+    public static List<NativeUsbDeviceInfo> RestoreCapturedIdentities(
+        IEnumerable<NativeUsbDeviceInfo> devices,
+        IReadOnlyDictionary<string, NativeUsbDeviceInfo> captured) =>
+        devices.Select(d =>
+            d.VendorId == CapturedVendorId && d.ProductId == CapturedProductId &&
+            captured.TryGetValue(d.BusId, out var original)
+                ? original
+                : d).ToList();
+
+    private List<NativeUsbDeviceInfo> EnumerateDevices()
+    {
+        var devices = RestoreCapturedIdentities(NativeUsbEnumerator.EnumerateDevices(), _captured);
+        lock (_devicesLock)
+        {
+            _lastDevices = devices.ToDictionary(d => d.BusId, StringComparer.OrdinalIgnoreCase);
+        }
+        return devices;
+    }
+
+    private NativeUsbDeviceInfo? FindDevice(string busId) =>
+        EnumerateDevices().FirstOrDefault(d => string.Equals(d.BusId, busId, StringComparison.OrdinalIgnoreCase));
+
+    private ExportedUsbDescriptor Describe(NativeUsbDeviceInfo device)
+    {
+        // The hub cannot resolve the original instance once captured: reuse what it said before that.
+        var live = NativeUsbHubQuery.TryQuery(device);
+        if (live != null)
+            _hubDetails[device.InstanceId] = live;
+        else
+            _hubDetails.TryGetValue(device.InstanceId, out live);
+        return NativeUsbEnumerator.BuildExportedDescriptor(device, live);
+    }
+
+    private IReadOnlyList<ExportedUsbDescriptor> GetExportedSharedDescriptors()
+    {
+        List<NativeUsbDeviceInfo> snapshot;
+        lock (_devicesLock)
+        {
+            snapshot = _lastDevices.Values.ToList();
+        }
+        if (snapshot.Count == 0)
+            snapshot = EnumerateDevices();
+
+        return snapshot
+            .Where(d => _shared.IsShared(d.InstanceId))
+            .Select(Describe)
+            .ToList();
+    }
+
+    private async Task<IUsbDeviceTransport?> OpenCapturedTransportAsync(string busId, CancellationToken ct)
+    {
+        // Enumerate again: the cached list may still show a device that was swapped a moment ago.
+        var target = FindDevice(busId);
+        if (target == null || !_shared.IsShared(target.InstanceId))
+            return null;
+
+        _captured[busId] = target;
+        var transport = await _captureManager.CaptureAndOpenAsync(target, ct).ConfigureAwait(false);
+        if (transport == null)
+            _captured.TryRemove(busId, out _);
+        return transport;
+    }
+
+    private static bool AuthorizeRemoteClient(IPEndPoint? remoteEp, string? busId)
+    {
+        var settings = SettingsService.Current;
+        if (!settings.WhitelistEnabled)
+            return true;
+        if (remoteEp == null || IPAddress.IsLoopback(remoteEp.Address))
+            return true;
+
+        string ipText = remoteEp.Address.ToString();
+        return settings.WhitelistedIPs != null &&
+               settings.WhitelistedIPs.Any(w => string.Equals(w.Trim(), ipText, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private void OnAttachmentChanged(string busId, string? clientIp)
+    {
+        if (string.IsNullOrWhiteSpace(clientIp))
+        {
+            _attachedClientIps.TryRemove(busId, out _);
+            _captured.TryRemove(busId, out _);
+            Log($"🔌 Client detached from {busId}");
+        }
+        else
+        {
+            _attachedClientIps[busId] = clientIp;
+            Log($"🔗 Client {clientIp} attached to {busId}");
+        }
+    }
+
+    /// <summary>
+    /// Enumerates local USB devices natively via SetupAPI + 6-layer universal resolver (zero usbipd.exe).
     /// </summary>
     public async Task<List<LocalUsbDevice>> GetDevicesAsync()
     {
         var devices = new List<LocalUsbDevice>();
-        if (!IsUsbipdAvailable) return devices;
-
         try
         {
-            var output = await RunCommandAsync("list");
-            if (string.IsNullOrEmpty(output)) return devices;
+            var nativeList = await Task.Run(EnumerateDevices);
+            var controllerNames = await Task.Run(() => GameControllerNameService.LoadRegistryOemNames());
 
-            var stateMap = await GetUsbipdStateMapAsync();
-            await UpdateWmiCacheIfNeededAsync();
-
-            var lines = output.Split('\n', StringSplitOptions.RemoveEmptyEntries);
-            var dataStarted = false;
-
-            foreach (var rawLine in lines)
+            foreach (var nd in nativeList)
             {
-                var line = rawLine.Trim();
-                if (string.IsNullOrWhiteSpace(line)) continue;
+                string vidPidKey = $"{nd.VendorId:X4}:{nd.ProductId:X4}";
+                bool isAttached = _attachedClientIps.TryGetValue(nd.BusId, out var clientIp);
+                bool isShared = _shared.IsShared(nd.InstanceId);
+                string rawState = isAttached ? "Attached" : (isShared ? "Shared" : "Not shared");
+                bool isNotShared = !isAttached && !isShared;
 
-                // Stop parsing when entering Persisted (offline) section
-                if (line.StartsWith("Persisted:", StringComparison.OrdinalIgnoreCase))
+                var nickname = DeviceOccupancyService.ResolveNickname(
+                    SettingsService.Current.DeviceNicknames,
+                    vidPidKey,
+                    nd.Serial,
+                    nd.BusId);
+
+                devices.Add(new LocalUsbDevice
                 {
-                    break;
-                }
-
-                if (line.Contains("BUSID", StringComparison.OrdinalIgnoreCase) &&
-                    line.Contains("STATE", StringComparison.OrdinalIgnoreCase))
-                {
-                    dataStarted = true;
-                    continue;
-                }
-
-                if (!dataStarted) continue;
-
-                // Match usbipd-win output including "Shared (forced)" and "Attached"
-                var match = Regex.Match(
-                    line,
-                    @"^(\d+-[\d.]+)\s+([0-9a-fA-F]{4}):([0-9a-fA-F]{4})\s+(.+?)\s{2,}(Not shared|Shared(?:\s*\(forced\))?|Attached.*)$",
-                    RegexOptions.IgnoreCase);
-
-                if (match.Success)
-                {
-                    var vid = int.Parse(match.Groups[2].Value, System.Globalization.NumberStyles.HexNumber);
-                    var pid = int.Parse(match.Groups[3].Value, System.Globalization.NumberStyles.HexNumber);
-                    var baseName = match.Groups[4].Value.Trim();
-                    var rawState = match.Groups[5].Value.Trim();
-
-                    var vidPidKey = $"{vid:X4}:{pid:X4}";
-                    UsbHardwareMetadata? hwMeta = null;
-                    string? wmiName = null;
-                    string wmiRev = "";
-                    lock (_wmiCacheLock)
-                    {
-                        _hardwareMetadataCache.TryGetValue(vidPidKey, out hwMeta);
-                        _wmiDeviceCache.TryGetValue(vidPidKey, out wmiName);
-                        if (_wmiRevCache.TryGetValue(vidPidKey, out var cachedRev))
-                        {
-                            wmiRev = cachedRev;
-                        }
-                    }
-                    string rev = !string.IsNullOrEmpty(hwMeta?.Revision) ? hwMeta.Revision : wmiRev;
-                    var usbClass = hwMeta?.UsbClassCategory ?? UsbDeviceCategory.Unknown;
-                    string enrichedName = ResolveUniversalDeviceName(baseName, hwMeta, wmiName, vid, pid, ServerUsbIdsService.Shared);
-
-                    bool isNotShared = rawState.StartsWith("Not shared", StringComparison.OrdinalIgnoreCase);
-                    bool isExported = !isNotShared; // Both "Shared", "Shared (forced)", and "Attached" can be stopped/unbound
-
-                    var busId = match.Groups[1].Value;
-                    stateMap.TryGetValue(busId, out var stateInfo);
-                    var serial = stateInfo.Serial ?? "";
-                    var clientIp = stateInfo.ClientIp ?? "";
-                    var nickname = DeviceOccupancyService.ResolveNickname(
-                        SettingsService.Current.DeviceNicknames,
-                        vidPidKey,
-                        serial,
-                        busId);
-
-                    var device = new LocalUsbDevice
-                    {
-                        BusId = busId,
-                        VendorId = vid,
-                        ProductId = pid,
-                        Revision = rev,
-                        Serial = serial,
-                        ClientIp = clientIp,
-                        Nickname = nickname,
-                        UsbClassCategory = usbClass,
-                        Name = enrichedName,
-                        Description = baseName,
-                        Status = rawState,
-                        IsExported = isExported,
-                        IsNotShared = isNotShared
-                    };
-
-                    devices.Add(device);
-                }
+                    BusId = nd.BusId,
+                    VendorId = nd.VendorId,
+                    ProductId = nd.ProductId,
+                    Revision = nd.Revision,
+                    Serial = nd.Serial,
+                    ClientIp = clientIp ?? string.Empty,
+                    Nickname = nickname,
+                    UsbClassCategory = nd.Category,
+                    Name = nd.FriendlyName,
+                    Description = nd.FriendlyName,
+                    Status = rawState,
+                    IsExported = !isNotShared,
+                    IsNotShared = isNotShared
+                });
             }
 
-            Dictionary<string, IReadOnlyList<string>> controllerCacheSnapshot;
-            lock (_wmiCacheLock)
-            {
-                controllerCacheSnapshot = _gameControllerNameCache;
-            }
-
-            GameControllerNameService.Apply(devices, controllerCacheSnapshot);
+            GameControllerNameService.Apply(devices, controllerNames);
         }
         catch (Exception ex)
         {
@@ -357,127 +422,8 @@ public class UsbipdService : IDisposable
         return devices;
     }
 
-    private async Task<Dictionary<string, (string? ClientIp, string Serial)>> GetUsbipdStateMapAsync()
-    {
-        var map = new Dictionary<string, (string? ClientIp, string Serial)>(StringComparer.OrdinalIgnoreCase);
-        try
-        {
-            var json = await RunCommandAsync("state");
-            if (string.IsNullOrWhiteSpace(json))
-                return map;
-
-            using var doc = JsonDocument.Parse(json);
-            if (!doc.RootElement.TryGetProperty("Devices", out var devs) || devs.ValueKind != JsonValueKind.Array)
-                return map;
-
-            foreach (var item in devs.EnumerateArray())
-            {
-                if (!item.TryGetProperty("BusId", out var bProp) || bProp.ValueKind != JsonValueKind.String)
-                    continue;
-                var busId = bProp.GetString()?.Trim();
-                if (string.IsNullOrEmpty(busId))
-                    continue;
-
-                string? clientIp = item.TryGetProperty("ClientIPAddress", out var cProp) && cProp.ValueKind == JsonValueKind.String
-                    ? cProp.GetString()?.Trim()
-                    : null;
-                string instanceId = item.TryGetProperty("InstanceId", out var iProp) && iProp.ValueKind == JsonValueKind.String
-                    ? (iProp.GetString() ?? string.Empty)
-                    : string.Empty;
-
-                map[busId] = (clientIp, DeviceOccupancyService.ExtractUsbSerialFromInstanceId(instanceId));
-            }
-        }
-        catch
-        {
-            // Older usbipd-win builds may not expose JSON state
-        }
-
-        return map;
-    }
-
-    private async Task UpdateWmiCacheIfNeededAsync()
-    {
-        var cacheSeconds = Math.Clamp(SettingsService.Current.WmiCacheDurationSeconds, 5, 300);
-        lock (_wmiCacheLock)
-        {
-            if (DateTime.Now - _lastWmiCacheUpdate < TimeSpan.FromSeconds(cacheSeconds) &&
-                (_hardwareMetadataCache.Count > 0 || _wmiDeviceCache.Count > 0))
-            {
-                return;
-            }
-        }
-
-        await Task.Run(() =>
-        {
-            try
-            {
-                var newCache = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                var newCacheFromRoot = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                var newRevCache = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                using var searcher = new System.Management.ManagementObjectSearcher(
-                    "SELECT DeviceID, Name, Caption, HardwareID FROM Win32_PnPEntity WHERE DeviceID LIKE 'USB%'");
-
-                foreach (var obj in searcher.Get())
-                {
-                    var deviceId = obj["DeviceID"]?.ToString() ?? "";
-                    var name = (obj["Name"]?.ToString() ?? obj["Caption"]?.ToString() ?? "").Trim();
-                    var isInterface = deviceId.IndexOf("&MI_", StringComparison.OrdinalIgnoreCase) >= 0;
-
-                    var vidMatch = Regex.Match(deviceId, @"VID_([0-9A-Fa-f]{4})");
-                    var pidMatch = Regex.Match(deviceId, @"PID_([0-9A-Fa-f]{4})");
-
-                    if (vidMatch.Success && pidMatch.Success)
-                    {
-                        var key = $"{vidMatch.Groups[1].Value.ToUpperInvariant()}:{pidMatch.Groups[1].Value.ToUpperInvariant()}";
-                        if (!UsbDescriptorNames.IsGenericUsbName(name))
-                        {
-                            var hasExisting = newCache.TryGetValue(key, out var existingName);
-                            var existingIsRoot = newCacheFromRoot.Contains(key);
-                            if (!hasExisting || (!isInterface && !existingIsRoot) ||
-                                (isInterface == existingIsRoot && name.Length > (existingName?.Length ?? 0)))
-                            {
-                                newCache[key] = name;
-                                if (!isInterface)
-                                    newCacheFromRoot.Add(key);
-                                else
-                                    newCacheFromRoot.Remove(key);
-                            }
-                        }
-
-                        if (!newRevCache.ContainsKey(key))
-                        {
-                            var rev = ExtractRevisionFromDeviceId(deviceId);
-                            if (string.IsNullOrEmpty(rev))
-                            {
-                                rev = ExtractRevisionFromHardwareIds(obj["HardwareID"] as string[]);
-                            }
-                            if (!string.IsNullOrEmpty(rev))
-                            {
-                                newRevCache[key] = rev;
-                            }
-                        }
-                    }
-                }
-
-                var newHwMetadata = UsbDescriptorNames.ReadHardwareMetadata();
-                var newControllerNames = GameControllerNameService.LoadRegistryOemNames();
-
-                lock (_wmiCacheLock)
-                {
-                    _wmiDeviceCache = newCache;
-                    _wmiRevCache = newRevCache;
-                    _hardwareMetadataCache = newHwMetadata;
-                    _gameControllerNameCache = newControllerNames;
-                    _lastWmiCacheUpdate = DateTime.Now;
-                }
-            }
-            catch { }
-        });
-    }
-
     /// <summary>
-    /// Share a device (bind)
+    /// Share a device natively (adds to exported set; no external CLI or UAC needed).
     /// </summary>
     public async Task<bool> BindDeviceAsync(string busId)
     {
@@ -487,20 +433,21 @@ public class UsbipdService : IDisposable
             return false;
         }
 
-        var sanitizedBusId = SecurityHelper.SanitizeArgument(busId);
-        Log($"📤 Sharing device {sanitizedBusId}...");
-
-        bool result = await RunAdminCommandAsync($"bind --busid={sanitizedBusId} --force");
-
-        if (result)
+        string cleanBusId = SecurityHelper.SanitizeArgument(busId);
+        var device = await Task.Run(() => FindDevice(cleanBusId));
+        if (device == null || device.PortNumber == 0)
         {
-            Log($"✅ Device {sanitizedBusId} is now shared");
+            Log($"❌ Device {cleanBusId} is not connected to a shareable USB port");
+            return false;
         }
-        return result;
+
+        _shared.Add(device.InstanceId);
+        Log($"✅ Device {cleanBusId} is now shared");
+        return true;
     }
 
     /// <summary>
-    /// Stop sharing a device (unbind)
+    /// Stop sharing a device natively (disconnects any active client and restores host driver).
     /// </summary>
     public async Task<bool> UnbindDeviceAsync(string busId)
     {
@@ -510,53 +457,16 @@ public class UsbipdService : IDisposable
             return false;
         }
 
-        var sanitizedBusId = SecurityHelper.SanitizeArgument(busId);
-        Log($"🚫 Stopping share for {sanitizedBusId}...");
-
-        bool result = await RunAdminCommandAsync($"unbind --busid={sanitizedBusId}");
-
-        if (result)
-        {
-            Log($"✅ Device {sanitizedBusId} is no longer shared");
-        }
-        return result;
-    }
-
-    private async Task<string> RunCommandAsync(string args)
-    {
-        try
-        {
-            var psi = new ProcessStartInfo
-            {
-                FileName = _usbipdPath,
-                Arguments = args,
-                UseShellExecute = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                CreateNoWindow = true
-            };
-
-            using var process = new Process { StartInfo = psi };
-            process.Start();
-
-            var outputTask = process.StandardOutput.ReadToEndAsync();
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-            try
-            {
-                await process.WaitForExitAsync(cts.Token);
-            }
-            catch (OperationCanceledException)
-            {
-                try { process.Kill(entireProcessTree: true); } catch { }
-                return "";
-            }
-
-            return await outputTask;
-        }
-        catch
-        {
-            return "";
-        }
+        string cleanBusId = SecurityHelper.SanitizeArgument(busId);
+        var device = _captured.TryGetValue(cleanBusId, out var captured)
+            ? captured
+            : await Task.Run(() => FindDevice(cleanBusId));
+        if (device != null)
+            _shared.Remove(device.InstanceId);
+        _tcpServer?.DisconnectBusId(cleanBusId);
+        _attachedClientIps.TryRemove(cleanBusId, out _);
+        Log($"✅ Device {cleanBusId} is no longer shared");
+        return true;
     }
 
     public static bool IsRunningAsAdmin()
@@ -595,58 +505,19 @@ public class UsbipdService : IDisposable
         };
     }
 
-    private async Task<bool> RunAdminCommandAsync(string args)
-    {
-        try
-        {
-            bool isAdmin = IsRunningAsAdmin();
-            var psi = BuildAdminCommandStartInfo(_usbipdPath, args, isAdmin);
-
-            using var process = Process.Start(psi);
-            if (process == null) return false;
-
-            Task<string>? errTask = isAdmin ? process.StandardError.ReadToEndAsync() : null;
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(isAdmin ? 15 : 60));
-            try
-            {
-                await process.WaitForExitAsync(cts.Token);
-            }
-            catch (OperationCanceledException)
-            {
-                try { process.Kill(entireProcessTree: true); } catch { }
-                Log("⚠️ usbipd command timed out");
-                return false;
-            }
-
-            if (process.ExitCode != 0)
-            {
-                if (errTask != null)
-                {
-                    var err = (await errTask).Trim();
-                    if (!string.IsNullOrEmpty(err))
-                    {
-                        Log($"⚠️ usbipd: {err}");
-                    }
-                }
-                return false;
-            }
-
-            return true;
-        }
-        catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
-        {
-            Log("⚠️ Administrator elevation cancelled by user");
-            return false;
-        }
-        catch (Exception ex)
-        {
-            Log($"❌ Error: {ex.Message}");
-            return false;
-        }
-    }
-
     private void Log(string message) =>
         LogMessage?.Invoke(this, message);
 
-    public void Dispose() { }
+    public void Dispose()
+    {
+        lock (_serverLock)
+        {
+            if (_disposed) return;
+            _disposed = true;
+            try { _tcpServer?.StopAsync().GetAwaiter().GetResult(); } catch { }
+            try { _tcpServer?.Dispose(); } catch { }
+            _tcpServer = null;
+        }
+        _captureManager.Dispose();
+    }
 }

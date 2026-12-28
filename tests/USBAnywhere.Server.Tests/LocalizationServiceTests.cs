@@ -16,7 +16,7 @@ public class LocalizationServiceTests
     [InlineData("es", "col_type", "Tipo")]
     [InlineData("es", "type_keyboard", "Teclado")]
     [InlineData("es", "type_mouse", "Ratón")]
-    [InlineData("es", "status_running", "Servidor activo en puerto 3240 (usbipd corriendo)")]
+    [InlineData("es", "status_running", "Servidor activo en puerto 3240")]
     [InlineData("es", "settings_title", "⚙️ Ajustes - USBAnywhere Server")]
     [InlineData("es", "chk_autobind", "Activar Auto-Bind para dispositivos compartidos")]
     [InlineData("es", "chk_autounbind", "Liberar dispositivo al desconectar el cliente (Auto-Unbind)")]
@@ -28,7 +28,7 @@ public class LocalizationServiceTests
     [InlineData("en", "col_type", "Type")]
     [InlineData("en", "type_keyboard", "Keyboard")]
     [InlineData("en", "type_mouse", "Mouse")]
-    [InlineData("en", "status_running", "Server running on port 3240 (usbipd active)")]
+    [InlineData("en", "status_running", "Server running on port 3240")]
     [InlineData("en", "settings_title", "⚙️ Settings - USBAnywhere Server")]
     [InlineData("en", "chk_autobind", "Enable Auto-Bind for shared devices")]
     public void LocalizationService_ReturnsCorrectTranslations(string lang, string key, string expected)

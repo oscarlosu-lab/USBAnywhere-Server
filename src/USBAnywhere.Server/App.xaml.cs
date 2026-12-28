@@ -25,6 +25,29 @@ public partial class App : System.Windows.Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        bool installVBox = e.Args.Any(a => a.Equals("--install-vbox-drivers", StringComparison.OrdinalIgnoreCase));
+        bool uninstallVBox = e.Args.Any(a => a.Equals("--uninstall-vbox-drivers", StringComparison.OrdinalIgnoreCase));
+        if (installVBox || uninstallVBox)
+        {
+            using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
+            bool isAdmin = new System.Security.Principal.WindowsPrincipal(identity)
+                .IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
+            if (!isAdmin)
+            {
+                Environment.Exit(1);
+                return;
+            }
+
+            string driversDir = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "drivers");
+            var res = installVBox
+                ? NativeVBoxDriverInstaller.InstallSignedDrivers(driversDir)
+                : NativeVBoxDriverInstaller.UninstallVBoxUsbMonService();
+            Environment.Exit(res.Success ? 0
+                : res.Message == NativeVBoxDriverInstaller.RebootRequiredMessage ? NativeVBoxDriverInstaller.RebootRequiredExitCode
+                : 1);
+            return;
+        }
+
         _singleInstanceMutex = new Mutex(true, SingleInstanceMutexName, out bool createdNew);
         _ownsSingleInstanceMutex = createdNew;
 

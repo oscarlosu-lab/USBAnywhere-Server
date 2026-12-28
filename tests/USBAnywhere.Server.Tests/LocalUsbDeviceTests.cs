@@ -62,7 +62,7 @@ public class LocalUsbDeviceTests
     [Fact]
     public async Task DiscoveryResponderService_TcpAndUdpControlApi_RespondsValidJson()
     {
-        using var service = new DiscoveryResponderService(port: 13241);
+        using var service = new DiscoveryResponderService(port: 13241, bindAddress: "127.0.0.1");
         service.Start();
         var activePort = service.Port;
         await Task.Delay(100);
