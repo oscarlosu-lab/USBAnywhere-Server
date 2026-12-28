@@ -117,13 +117,13 @@ Parte del **[Ecosistema de Código Abierto USBAnywhere v3.0+](https://github.com
 - 📤 **Compartir en 1 Clic & Compartir Todo** — Conmutadores individuales o botón **⚡ Compartir Todo**.
 - 🔄 **Auto-Bind Persistente** — Vuelve a compartir automáticamente periféricos memorizados por `VID:PID` al reconectarse.
 - 🛡️ **Seguridad y Firewall Reforzado** — Reglas de Windows Firewall acotadas a la subred local; demonio macOS seguro.
-- 🎨 **Temas Dinámicos Claro y Oscuro (Windows)** — Cambio de tema e idioma (ES/EN) en tiempo de ejecución.
+- 🎨 **Temas Dinámicos Claro y Oscuro (Windows)** — Cambio de tema en tiempo real, interfaz en 15 idiomas (botón Inglés ↔ Sistema) y diagnóstico redactado en 1 clic.
 
 ---
 
 ## 🚀 Inicio Rápido — Servidor Windows
 
-1. Descarga `USBAnywhere-Server_Setup_v3.7.0.exe` o el archivo ZIP portable desde [USBAnywhere Server Última Release](https://github.com/oscarlosu-lab/USBAnywhere-Server/releases/latest).
+1. Descarga `USBAnywhere-Server_Setup_v3.7.1.exe` o el archivo ZIP portable desde [USBAnywhere Server Última Release](https://github.com/oscarlosu-lab/USBAnywhere-Server/releases/latest).
 2. Inicia `USBAnywhere-Server.exe` normalmente (`asInvoker`, sin pedir UAC al abrir; la elevación se solicita bajo demanda solo al instalar o vincular drivers).
 3. Haz clic en **📤 Compartir** en cualquier periférico (o en **⚡ Compartir Todo**).
 4. Haz clic en la **etiqueta verde con la IP** en la barra superior para copiar la dirección de tu servidor.
@@ -148,7 +148,7 @@ Consulta el [Manual de macOS en Español](docs/USAGE_MACOS_ES.md) o en [Inglés]
 
 ---
 
-## 🐧 Inicio Rápido — Servidor y Cliente Linux (`usbanywhere-ctl` v3.7.0)
+## 🐧 Inicio Rápido — Servidor y Cliente Linux (`usbanywhere-ctl` v3.7.1)
 
 En tu equipo Linux o Raspberry Pi, abre la **Terminal** y ejecuta:
 

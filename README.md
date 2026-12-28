@@ -117,13 +117,13 @@ Part of the **[USBAnywhere v3.0+ Open-Source Ecosystem](https://github.com/oscar
 - 📤 **One-Click & Share All** — Instant Share/Stop toggles or **⚡ Share All** for all local USB peripherals.
 - 🔄 **Persistent Auto-Bind** — Automatically re-shares remembered devices when plugged back in.
 - 🛡️ **Hardened Firewall & Security** — Windows Firewall rules restricted to local subnet; secure daemon privileges.
-- 🎨 **Dynamic Dark & Light Themes (Windows)** — Instant runtime theme and ES/EN language switching.
+- 🎨 **Dynamic Dark & Light Themes (Windows)** — Instant runtime theme switching, 15-language UI (English ↔ System toggle), and 1-click redacted diagnostics.
 
 ---
 
 ## 🚀 Quick Start — Windows Server
 
-1. Download `USBAnywhere-Server_Setup_v3.7.0.exe` or the portable ZIP from [USBAnywhere Server Latest Release](https://github.com/oscarlosu-lab/USBAnywhere-Server/releases/latest).
+1. Download `USBAnywhere-Server_Setup_v3.7.1.exe` or the portable ZIP from [USBAnywhere Server Latest Release](https://github.com/oscarlosu-lab/USBAnywhere-Server/releases/latest).
 2. Launch `USBAnywhere-Server.exe` normally (`asInvoker`, no forced admin prompt on startup — UAC elevation is requested on demand only for driver install/bind actions).
 3. Click **📤 Share** on any device (or **⚡ Share All**).
 4. Click the green **IP badge** in the header to copy your server IP address.
@@ -148,7 +148,7 @@ See [macOS User Guide (English)](docs/USAGE_MACOS_EN.md) / [Guía de macOS (Espa
 
 ---
 
-## 🐧 Quick Start — Linux Server & Client (`usbanywhere-ctl` v3.7.0)
+## 🐧 Quick Start — Linux Server & Client (`usbanywhere-ctl` v3.7.1)
 
 On your Linux machine or Raspberry Pi, open **Terminal** and run:
 
