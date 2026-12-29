@@ -177,7 +177,8 @@ public static class NativeUsbHubQuery
             win32Error = Marshal.GetLastWin32Error();
             return false;
         }
-        var buf = new byte[4];
+        // USB_CYCLE_PORT_PARAMS is { ULONG ConnectionIndex; ULONG StatusReturned; } (8 bytes on Windows).
+        var buf = new byte[8];
         BinaryPrimitives.WriteUInt32LittleEndian(buf, portNumber);
         bool ok = Ioctl(hub, IOCTL_USB_HUB_CYCLE_PORT, buf);
         win32Error = ok ? 0 : Marshal.GetLastWin32Error();

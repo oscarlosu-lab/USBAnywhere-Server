@@ -1136,6 +1136,8 @@ public sealed class VBoxUsbDeviceClient : IUsbDeviceTransport
             int err = Marshal.GetLastWin32Error();
             if (err != VBoxUsbWin32.ERROR_IO_PENDING)
             {
+                if (isControlMsg)
+                    LogService.Info($"VBoxUSB EP0 SUBMIT failed synchronously: win32={err} ep={request.EndpointAddress:X2} isIn={request.IsIn} len={dataLen}");
                 CleanupNative();
                 return Task.FromResult(new UsbUrbResult { Status = VBoxUsbWin32.MapWin32ToLinuxErrno(err) });
             }
@@ -1171,6 +1173,8 @@ public sealed class VBoxUsbDeviceClient : IUsbDeviceTransport
                         if (!VBoxUsbWin32.GetOverlappedResult(_handle, ovlPtr, out _, false))
                         {
                             int ovlErr = Marshal.GetLastWin32Error();
+                            if (isControlMsg)
+                                LogService.Info($"VBoxUSB EP0 OVERLAPPED failed: win32={ovlErr} ep={request.EndpointAddress:X2} isIn={request.IsIn} len={dataLen}");
                             res = new UsbUrbResult { Status = VBoxUsbWin32.MapWin32ToLinuxErrno(ovlErr) };
                         }
                         else
@@ -1220,6 +1224,8 @@ public sealed class VBoxUsbDeviceClient : IUsbDeviceTransport
     {
         var outUrb = Marshal.PtrToStructure<VBoxUsbIoctl.USBSUP_URB>(urbPtr);
         int status = VBoxUsbIoctl.MapSupErrorToLinuxErrno(outUrb.Error);
+        if (isControlMsg && status != 0)
+            LogService.Info($"VBoxUSB EP0 URB error: supError={outUrb.Error} errno={status} ep={request.EndpointAddress:X2} isIn={request.IsIn} reqLen={dataLen} retLen={outUrb.Length.ToUInt64()}");
         ulong returnedLen = outUrb.Length.ToUInt64();
         uint actualLen = isControlMsg
             ? (uint)Math.Min(returnedLen >= (ulong)setupLen ? returnedLen - (ulong)setupLen : 0, dataLen)
