@@ -110,10 +110,13 @@ public static class VBoxUsbIoctl
     public const int UsbFilterTypeCapture = 4;
     public const ushort UsbFilterMatchIgnore = 1;
     public const ushort UsbFilterMatchNumExact = 3;
-    public const ushort UsbFilterMatchStrExact = 5;
+    public const ushort UsbFilterMatchStrExact = 7;
     public const int UsbFilterIdxVendorId = 0;
     public const int UsbFilterIdxProductId = 1;
     public const int UsbFilterIdxDeviceRev = 2;
+    public const int UsbFilterIdxDeviceClass = 3;
+    public const int UsbFilterIdxDeviceSubClass = 4;
+    public const int UsbFilterIdxDeviceProtocol = 5;
     public const int UsbFilterIdxBus = 6;
     public const int UsbFilterIdxPort = 7;
     public const int UsbFilterIdxSerialNumberStr = 10;
@@ -340,7 +343,10 @@ public static class VBoxUsbFilterBuilder
         ushort? busNumber = null,
         ushort? portNumber = null,
         string? serialNumber = null,
-        bool oneShot = false)
+        bool oneShot = false,
+        byte? deviceClass = null,
+        byte? deviceSubClass = null,
+        byte? deviceProtocol = null)
     {
         var filter = VBoxUsbIoctl.USBFILTER.CreateEmpty(
             oneShot ? VBoxUsbIoctl.UsbFilterTypeOneShotCapture : VBoxUsbIoctl.UsbFilterTypeCapture);
@@ -350,6 +356,12 @@ public static class VBoxUsbFilterBuilder
 
         if (bcdDevice.HasValue)
             filter.SetField(VBoxUsbIoctl.UsbFilterIdxDeviceRev, VBoxUsbIoctl.UsbFilterMatchNumExact, bcdDevice.Value);
+        if (deviceClass.HasValue)
+            filter.SetField(VBoxUsbIoctl.UsbFilterIdxDeviceClass, VBoxUsbIoctl.UsbFilterMatchNumExact, deviceClass.Value);
+        if (deviceSubClass.HasValue)
+            filter.SetField(VBoxUsbIoctl.UsbFilterIdxDeviceSubClass, VBoxUsbIoctl.UsbFilterMatchNumExact, deviceSubClass.Value);
+        if (deviceProtocol.HasValue)
+            filter.SetField(VBoxUsbIoctl.UsbFilterIdxDeviceProtocol, VBoxUsbIoctl.UsbFilterMatchNumExact, deviceProtocol.Value);
         if (busNumber.HasValue)
             filter.SetField(VBoxUsbIoctl.UsbFilterIdxBus, VBoxUsbIoctl.UsbFilterMatchNumExact, busNumber.Value);
         if (portNumber.HasValue)
@@ -618,29 +630,32 @@ public sealed class VBoxUsbMonClient : IDisposable
         if (_disposed) return false;
         int size = UIntPtr.Size;
         IntPtr ptr = Marshal.AllocHGlobal(size);
+        IntPtr outPtr = Marshal.AllocHGlobal(sizeof(int));
         try
         {
             if (UIntPtr.Size == 8)
                 Marshal.WriteInt64(ptr, unchecked((long)filterId.ToUInt64()));
             else
                 Marshal.WriteInt32(ptr, unchecked((int)filterId.ToUInt32()));
+            Marshal.WriteInt32(outPtr, -1);
 
             bool ok = VBoxUsbWin32.DeviceIoControl(
                 _handle,
                 VBoxUsbIoctl.SupUsbFltRemoveFilter,
                 ptr, (uint)size,
-                IntPtr.Zero, 0,
+                outPtr, sizeof(int),
                 out _, IntPtr.Zero);
 
             lock (_filterLock)
             {
                 _activeFilters.Remove(filterId);
             }
-            return ok;
+            return ok && Marshal.ReadInt32(outPtr) == 0;
         }
         finally
         {
             Marshal.FreeHGlobal(ptr);
+            Marshal.FreeHGlobal(outPtr);
         }
     }
 
@@ -676,23 +691,27 @@ public sealed class VBoxUsbMonClient : IDisposable
     {
         int size = UIntPtr.Size;
         IntPtr ptr = Marshal.AllocHGlobal(size);
+        IntPtr outPtr = Marshal.AllocHGlobal(sizeof(int));
         try
         {
             if (UIntPtr.Size == 8)
                 Marshal.WriteInt64(ptr, unchecked((long)filterId.ToUInt64()));
             else
                 Marshal.WriteInt32(ptr, unchecked((int)filterId.ToUInt32()));
+            Marshal.WriteInt32(outPtr, -1);
 
-            return VBoxUsbWin32.DeviceIoControl(
+            bool ok = VBoxUsbWin32.DeviceIoControl(
                 _handle,
                 VBoxUsbIoctl.SupUsbFltRemoveFilter,
                 ptr, (uint)size,
-                IntPtr.Zero, 0,
+                outPtr, sizeof(int),
                 out _, IntPtr.Zero);
+            return ok && Marshal.ReadInt32(outPtr) == 0;
         }
         finally
         {
             Marshal.FreeHGlobal(ptr);
+            Marshal.FreeHGlobal(outPtr);
         }
     }
 }

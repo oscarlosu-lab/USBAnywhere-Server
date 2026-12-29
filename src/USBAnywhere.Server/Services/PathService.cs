@@ -99,7 +99,7 @@ Active Paths:
   ⚙️ Config: {ConfigPath}
 
 Driver Location:
-  📦 usbipd-win: C:\Program Files\usbipd-win\
+  📦 Drivers: {Path.Combine(_baseDir, "drivers")}
 ═══════════════════════════════════════════";
     }
 }

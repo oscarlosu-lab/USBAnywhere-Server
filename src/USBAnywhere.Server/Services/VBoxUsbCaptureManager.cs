@@ -15,17 +15,26 @@ using System.Threading.Tasks;
 namespace USBAnywhere.Server.Services;
 
 /// <summary>A device currently owned by VBoxUSB.sys, located by the physical port it is plugged into.</summary>
-public sealed record VBoxUsbInterfaceInfo(string Path, uint HubNumber, uint PortNumber);
+public sealed record VBoxUsbInterfaceInfo(string Path, uint HubNumber, uint PortNumber, string InstanceId = "");
 
 public sealed class VBoxUsbCaptureManager : IDisposable
 {
     public static readonly Guid GuidClassVBoxUsb = new("00873FDF-CAFE-80EE-AA5E-00C04FB1720B");
+
+    public const uint CmRemoveUiNotOk = 0x00000001;
+    public const uint CmRemoveNoRestart = 0x00000002;
+    public const uint CmRemoveFlags = CmRemoveUiNotOk | CmRemoveNoRestart;
+    public const uint CmSetupDevnodeReady = 0x00000000;
+    internal const int CrSuccess = 0x00000000;
+    internal const int CrRemoveVetoed = 0x00000017;
+    internal const int CrAccessDenied = 0x00000033;
 
     private const uint DIGCF_PRESENT = 0x00000002;
     private const uint DIGCF_DEVICEINTERFACE = 0x00000010;
     private const int CapturePollIntervalMs = 100;
     private const int CaptureTimeoutMs = 10000;
     private const int ReleaseTimeoutMs = 3000;
+    private const int PortCycleSettleMs = 100;
     private const uint SPDRP_LOCATION_INFORMATION = 0x0000000D;
 
     private readonly object _lock = new();
@@ -43,19 +52,23 @@ public sealed class VBoxUsbCaptureManager : IDisposable
     /// captured too. The Windows instance serial is deliberately not used: Windows upper-cases it, while the
     /// driver compares it case-sensitively with the raw USB string descriptor.
     /// </summary>
-    public static VBoxUsbIoctl.USBFILTER BuildCaptureFilter(NativeUsbDeviceInfo device)
+    public static VBoxUsbIoctl.USBFILTER BuildCaptureFilter(NativeUsbDeviceInfo device, UsbHubDeviceDetails? hubDetails = null)
     {
         if (device.PortNumber is 0 or > byte.MaxValue)
             throw new InvalidOperationException($"Device {device.BusId} has no usable physical port number.");
 
-        ushort? bcdDevice = ushort.TryParse(device.Revision, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out ushort rev)
-            ? rev
-            : null;
+        ushort? bcdDevice = hubDetails?.BcdDevice
+            ?? (ushort.TryParse(device.Revision, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out ushort rev)
+                ? rev
+                : null);
         return VBoxUsbFilterBuilder.CreateCaptureFilter(
             device.VendorId,
             device.ProductId,
             bcdDevice: bcdDevice,
-            portNumber: (ushort)device.PortNumber);
+            portNumber: (ushort)device.PortNumber,
+            deviceClass: hubDetails?.DeviceClass,
+            deviceSubClass: hubDetails?.DeviceSubClass,
+            deviceProtocol: hubDetails?.DeviceProtocol);
     }
 
     /// <summary>
@@ -99,7 +112,8 @@ public sealed class VBoxUsbCaptureManager : IDisposable
                         if (!string.IsNullOrWhiteSpace(path) &&
                             NativeUsbEnumerator.TryParseLocation(ReadLocation(infoSet, ref devInfo), out uint hub, out uint port))
                         {
-                            paths.Add(new VBoxUsbInterfaceInfo(path, hub, port));
+                            string instanceId = ReadInstanceId(infoSet, ref devInfo);
+                            paths.Add(new VBoxUsbInterfaceInfo(path, hub, port, instanceId));
                         }
                     }
                 }
@@ -128,10 +142,19 @@ public sealed class VBoxUsbCaptureManager : IDisposable
         }
     }
 
-    public async Task<IUsbDeviceTransport?> CaptureAndOpenAsync(NativeUsbDeviceInfo device, CancellationToken ct)
+    public async Task<IUsbDeviceTransport?> CaptureAndOpenAsync(
+        NativeUsbDeviceInfo device,
+        CancellationToken ct,
+        UsbHubDeviceDetails? hubDetails = null)
     {
         if (!OperatingSystem.IsWindows())
             return null;
+
+        if (!UsbipdService.IsRunningAsAdmin())
+        {
+            _log?.Invoke($"Cannot capture {device.BusId}: Administrator privileges are required on Windows to switch USB drivers. Click the USER badge to restart as Administrator.");
+            return null;
+        }
 
         VBoxUsbMonClient mon;
         try
@@ -144,11 +167,23 @@ public sealed class VBoxUsbCaptureManager : IDisposable
             return null;
         }
 
+        if (!BeginDeviceRestart(device.InstanceId, out uint devInst, out string? hubPath, out string? restartErr))
+        {
+            _log?.Invoke($"Cannot capture {device.BusId}: {restartErr}");
+            return null;
+        }
+
         UIntPtr filterId = UIntPtr.Zero;
         try
         {
-            filterId = mon.AddFilter(BuildCaptureFilter(device));
-            mon.RunFilters();
+            try
+            {
+                filterId = mon.AddFilter(BuildCaptureFilter(device, hubDetails));
+            }
+            finally
+            {
+                FinishDeviceRestart(devInst, hubPath, device.PortNumber);
+            }
 
             var deadline = DateTime.UtcNow.AddMilliseconds(CaptureTimeoutMs);
             while (true)
@@ -160,7 +195,7 @@ public sealed class VBoxUsbCaptureManager : IDisposable
                     try
                     {
                         var client = VBoxUsbDeviceClient.Open(match.Path);
-                        return new CapturedVBoxTransport(client, () => Release(mon, filterId, device));
+                        return new CapturedVBoxTransport(client, () => Release(mon, filterId, device, match.InstanceId, hubPath));
                     }
                     catch (Win32Exception) when (DateTime.UtcNow < deadline)
                     {
@@ -170,7 +205,7 @@ public sealed class VBoxUsbCaptureManager : IDisposable
                 else if (DateTime.UtcNow >= deadline)
                 {
                     _log?.Invoke($"Timed out waiting for VBoxUSB capture of {device.BusId} ({device.VendorId:X4}:{device.ProductId:X4}).");
-                    Release(mon, filterId, device);
+                    Release(mon, filterId, device, null, hubPath);
                     return null;
                 }
 
@@ -182,18 +217,98 @@ public sealed class VBoxUsbCaptureManager : IDisposable
             if (ex is not OperationCanceledException)
                 _log?.Invoke($"VBoxUSB capture error for {device.BusId}: {ex.Message}");
             if (filterId != UIntPtr.Zero)
-                Release(mon, filterId, device);
+                Release(mon, filterId, device, null, hubPath);
             return null;
         }
     }
 
-    /// <summary>Drops the filter and waits until the port is back with its host driver, so a re-attach starts clean.</summary>
-    private static void Release(VBoxUsbMonClient mon, UIntPtr filterId, NativeUsbDeviceInfo device)
+    private static bool BeginDeviceRestart(string instanceId, out uint devInst, out string? hubPath, out string? error)
     {
-        ReleaseFilterQuietly(mon, filterId);
+        devInst = 0;
+        error = null;
+        hubPath = NativeUsbHubQuery.FindHubPath(instanceId);
+
+        int cr = CM_Locate_DevNodeW(out devInst, instanceId, 0);
+        if (cr != CrSuccess)
+        {
+            error = $"CM_Locate_DevNodeW failed (CR=0x{cr:X}).";
+            return false;
+        }
+
+        var vetoBuf = new char[260];
+        cr = CM_Query_And_Remove_SubTreeW(devInst, out uint vetoType, vetoBuf, (uint)vetoBuf.Length, CmRemoveFlags);
+        if (cr == CrRemoveVetoed)
+        {
+            int nul = Array.IndexOf(vetoBuf, '\0');
+            string vetoName = new(vetoBuf, 0, nul >= 0 ? nul : vetoBuf.Length);
+            error = $"Device is currently in use on the host (veto type {vetoType}: {vetoName}). Close applications using it and retry.";
+            return false;
+        }
+        if (cr == CrAccessDenied)
+        {
+            error = "Administrator privileges are required to capture or release USB devices (CR_ACCESS_DENIED). Restart Server as Administrator.";
+            return false;
+        }
+        if (cr != CrSuccess)
+        {
+            error = $"CM_Query_And_Remove_SubTreeW failed (CR=0x{cr:X}).";
+            return false;
+        }
+        return true;
+    }
+
+    private void FinishDeviceRestart(uint devInst, string? hubPath, uint portNumber)
+    {
+        Thread.Sleep(PortCycleSettleMs);
+        if (!string.IsNullOrEmpty(hubPath) && portNumber > 0)
+        {
+            if (!NativeUsbHubQuery.TryCyclePort(hubPath, portNumber, out int err))
+                _log?.Invoke($"USB hub port cycle returned Win32 error {err} on port {portNumber}.");
+        }
+        if (devInst != 0)
+            _ = CM_Setup_DevNode(devInst, CmSetupDevnodeReady);
+    }
+
+    /// <summary>Drops the filter and restarts the device back onto its host driver.</summary>
+    private void Release(
+        VBoxUsbMonClient mon,
+        UIntPtr filterId,
+        NativeUsbDeviceInfo device,
+        string? capturedInstanceId,
+        string? fallbackHubPath)
+    {
+        string? instId = !string.IsNullOrWhiteSpace(capturedInstanceId)
+            ? capturedInstanceId
+            : FindInterfaceFor(EnumerateVBoxUsbInterfaces(), device)?.InstanceId;
+
+        if (!string.IsNullOrWhiteSpace(instId) &&
+            BeginDeviceRestart(instId, out uint vboxDevInst, out string? vboxHubPath, out _))
+        {
+            try { mon.RemoveFilter(filterId); } catch { }
+            finally { FinishDeviceRestart(vboxDevInst, vboxHubPath ?? fallbackHubPath, device.PortNumber); }
+        }
+        else
+        {
+            try { mon.RemoveFilter(filterId); } catch { }
+            if (!string.IsNullOrEmpty(fallbackHubPath) && device.PortNumber > 0)
+            {
+                Thread.Sleep(PortCycleSettleMs);
+                NativeUsbHubQuery.TryCyclePort(fallbackHubPath, device.PortNumber, out _);
+            }
+        }
+
         var deadline = DateTime.UtcNow.AddMilliseconds(ReleaseTimeoutMs);
         while (DateTime.UtcNow < deadline && FindInterfaceFor(EnumerateVBoxUsbInterfaces(), device) != null)
             Thread.Sleep(CapturePollIntervalMs);
+    }
+
+    private static string ReadInstanceId(IntPtr infoSet, ref SP_DEVINFO_DATA devInfo)
+    {
+        var buf = new char[512];
+        if (!SetupDiGetDeviceInstanceIdW(infoSet, ref devInfo, buf, buf.Length, out _))
+            return string.Empty;
+        int nul = Array.IndexOf(buf, '\0');
+        return new string(buf, 0, nul >= 0 ? nul : buf.Length);
     }
 
     private static string? ReadLocation(IntPtr infoSet, ref SP_DEVINFO_DATA devInfo)
@@ -204,12 +319,6 @@ public sealed class VBoxUsbCaptureManager : IDisposable
         string text = Encoding.Unicode.GetString(buf);
         int end = text.IndexOf('\0');
         return end >= 0 ? text[..end] : text;
-    }
-
-    private static void ReleaseFilterQuietly(VBoxUsbMonClient mon, UIntPtr filterId)
-    {
-        try { mon.RemoveFilter(filterId); } catch { }
-        try { mon.RunFilters(); } catch { }
     }
 
     public void Dispose()
@@ -332,4 +441,27 @@ public sealed class VBoxUsbCaptureManager : IDisposable
     [DllImport("setupapi.dll", SetLastError = true, ExactSpelling = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool SetupDiDestroyDeviceInfoList(IntPtr deviceInfoSet);
+
+    [DllImport("setupapi.dll", CharSet = CharSet.Unicode, SetLastError = true, ExactSpelling = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetupDiGetDeviceInstanceIdW(
+        IntPtr deviceInfoSet,
+        ref SP_DEVINFO_DATA deviceInfoData,
+        char[] deviceInstanceId,
+        int deviceInstanceIdSize,
+        out int requiredSize);
+
+    [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern int CM_Locate_DevNodeW(out uint devInst, string deviceId, uint flags);
+
+    [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern int CM_Query_And_Remove_SubTreeW(
+        uint devInst,
+        out uint vetoType,
+        char[] vetoName,
+        uint nameLength,
+        uint flags);
+
+    [DllImport("cfgmgr32.dll", ExactSpelling = true)]
+    private static extern int CM_Setup_DevNode(uint devInst, uint flags);
 }

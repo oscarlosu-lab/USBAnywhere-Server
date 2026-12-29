@@ -29,6 +29,7 @@ public sealed record UsbHubDeviceDetails(
 /// </summary>
 public static class NativeUsbHubQuery
 {
+    public const uint IOCTL_USB_HUB_CYCLE_PORT = 0x00220444;
     private const uint IOCTL_USB_GET_DESCRIPTOR_FROM_NODE_CONNECTION = 0x00220410;
     private const uint IOCTL_USB_GET_NODE_CONNECTION_INFORMATION_EX = 0x00220448;
     private const uint IOCTL_USB_GET_NODE_CONNECTION_INFORMATION_EX_V2 = 0x0022045C;
@@ -156,7 +157,34 @@ public static class NativeUsbHubQuery
         }
     }
 
-    private static string? FindHubPath(string instanceId)
+    internal static bool TryCyclePort(string hubPath, uint portNumber, out int win32Error)
+    {
+        if (!OperatingSystem.IsWindows() || string.IsNullOrWhiteSpace(hubPath) || portNumber == 0)
+        {
+            win32Error = 87;
+            return false;
+        }
+        using var hub = VBoxUsbWin32.CreateFileW(
+            hubPath,
+            VBoxUsbWin32.GENERIC_WRITE,
+            VBoxUsbWin32.FILE_SHARE_READ | VBoxUsbWin32.FILE_SHARE_WRITE,
+            IntPtr.Zero,
+            VBoxUsbWin32.OPEN_EXISTING,
+            0,
+            IntPtr.Zero);
+        if (hub.IsInvalid)
+        {
+            win32Error = Marshal.GetLastWin32Error();
+            return false;
+        }
+        var buf = new byte[4];
+        BinaryPrimitives.WriteUInt32LittleEndian(buf, portNumber);
+        bool ok = Ioctl(hub, IOCTL_USB_HUB_CYCLE_PORT, buf);
+        win32Error = ok ? 0 : Marshal.GetLastWin32Error();
+        return ok;
+    }
+
+    internal static string? FindHubPath(string instanceId)
     {
         if (CM_Locate_DevNodeW(out uint node, instanceId, 0) != 0 || CM_Get_Parent(out uint parent, node, 0) != 0)
             return null;

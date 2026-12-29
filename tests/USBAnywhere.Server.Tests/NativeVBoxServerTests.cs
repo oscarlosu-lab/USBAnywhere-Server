@@ -138,6 +138,45 @@ public class NativeVBoxServerTests
         Assert.Throws<InvalidOperationException>(() => VBoxUsbCaptureManager.BuildCaptureFilter(Device(1, 0)));
     }
 
+    [Fact]
+    public void VBoxUsbAbiConstants_MatchOfficialHeaders()
+    {
+        Assert.Equal((ushort)7, VBoxUsbIoctl.UsbFilterMatchStrExact);
+        Assert.Equal(0x00220444u, NativeUsbHubQuery.IOCTL_USB_HUB_CYCLE_PORT);
+        Assert.Equal(0x3u, VBoxUsbCaptureManager.CmRemoveFlags);
+        Assert.Equal(0u, VBoxUsbCaptureManager.CmSetupDevnodeReady);
+    }
+
+    [Fact]
+    public void FilterBuilder_EncodesClassSubClassProtocol_WhenProvided()
+    {
+        var empty = VBoxUsbFilterBuilder.CreateCaptureFilter(0x0951, 0x1666);
+        Assert.Equal(VBoxUsbIoctl.UsbFilterMatchIgnore, empty.Field3.Match);
+        Assert.Equal(VBoxUsbIoctl.UsbFilterMatchIgnore, empty.Field4.Match);
+        Assert.Equal(VBoxUsbIoctl.UsbFilterMatchIgnore, empty.Field5.Match);
+
+        var hubDetails = new UsbHubDeviceDetails(
+            5u, 0x0951, 0x1666, 0x0001, 0x08, 0x06, 0x50, 1, 1, Array.Empty<UsbInterfaceDescriptor>());
+        var filter = VBoxUsbCaptureManager.BuildCaptureFilter(Device(1, 3), hubDetails);
+        Assert.Equal(VBoxUsbIoctl.UsbFilterMatchNumExact, filter.Field2.Match);
+        Assert.Equal((ushort)0x0001, filter.Field2.Value);
+        Assert.Equal(VBoxUsbIoctl.UsbFilterMatchNumExact, filter.Field3.Match);
+        Assert.Equal((ushort)0x08, filter.Field3.Value);
+        Assert.Equal(VBoxUsbIoctl.UsbFilterMatchNumExact, filter.Field4.Match);
+        Assert.Equal((ushort)0x06, filter.Field4.Value);
+        Assert.Equal(VBoxUsbIoctl.UsbFilterMatchNumExact, filter.Field5.Match);
+        Assert.Equal((ushort)0x50, filter.Field5.Value);
+        Assert.Equal((ushort)3, filter.Field7.Value);
+    }
+
+    [Fact]
+    public void PathService_DiagnosticReport_ReferencesBundledDriversNotUsbipdWin()
+    {
+        var report = PathService.GetDiagnosticReport();
+        Assert.DoesNotContain("usbipd-win", report, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("drivers", report, StringComparison.OrdinalIgnoreCase);
+    }
+
     [Theory]
     [InlineData(0, false, 1u)] // low speed (mice)
     [InlineData(1, false, 2u)] // full speed

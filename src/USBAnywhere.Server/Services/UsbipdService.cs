@@ -335,7 +335,13 @@ public class UsbipdService : IDisposable
             return null;
 
         _captured[busId] = target;
-        var transport = await _captureManager.CaptureAndOpenAsync(target, ct).ConfigureAwait(false);
+        if (!_hubDetails.TryGetValue(target.InstanceId, out var details))
+        {
+            details = NativeUsbHubQuery.TryQuery(target);
+            if (details != null)
+                _hubDetails[target.InstanceId] = details;
+        }
+        var transport = await _captureManager.CaptureAndOpenAsync(target, ct, details).ConfigureAwait(false);
         if (transport == null)
             _captured.TryRemove(busId, out _);
         return transport;
@@ -505,8 +511,11 @@ public class UsbipdService : IDisposable
         };
     }
 
-    private void Log(string message) =>
+    private void Log(string message)
+    {
+        LogService.Info(message);
         LogMessage?.Invoke(this, message);
+    }
 
     public void Dispose()
     {

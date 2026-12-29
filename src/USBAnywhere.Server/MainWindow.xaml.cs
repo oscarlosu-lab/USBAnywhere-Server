@@ -548,8 +548,24 @@ public partial class MainWindow : Window
         AddLocalizedLog("log_list_refreshed");
     }
 
+    private bool EnsureAdminForCapture()
+    {
+        if (IsRunningAsAdmin()) return true;
+        bool es = string.Equals(_currentLanguage, "es", StringComparison.OrdinalIgnoreCase);
+        string msg = es
+            ? "Compartir o capturar dispositivos USB requiere privilegios de Administrador en Windows.\n\n¿Quieres reiniciar el servidor como Administrador ahora?"
+            : "Sharing or capturing USB devices requires Administrator privileges on Windows.\n\nWould you like to restart the server as Administrator now?";
+        string title = es ? "Permisos de Administrador requeridos" : "Administrator privileges required";
+        if (System.Windows.MessageBox.Show(msg, title, MessageBoxButton.YesNo, MessageBoxImage.Information) == MessageBoxResult.Yes)
+        {
+            App.TryRestartAsAdmin();
+        }
+        return false;
+    }
+
     private async void BtnShareAll_Click(object sender, RoutedEventArgs e)
     {
+        if (!EnsureAdminForCapture()) return;
         var unshared = _deviceCollection.Where(d => d.IsNotShared).ToList();
         if (unshared.Count == 0)
         {
@@ -918,6 +934,7 @@ public partial class MainWindow : Window
     {
         if (sender is System.Windows.Controls.Button btn && btn.Tag is string busId)
         {
+            if (!EnsureAdminForCapture()) return;
             btn.IsEnabled = false;
             try
             {
