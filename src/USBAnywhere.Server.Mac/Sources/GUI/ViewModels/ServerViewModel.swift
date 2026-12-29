@@ -197,7 +197,7 @@ public final class ServerViewModel: ObservableObject {
             do {
                 let url = try DiagnosticsExporter.exportBundle(
                     appName: "USBAnywhere",
-                    version: "3.7.1",
+                    version: "4.0.0",
                     primaryIp: ipSnapshot,
                     serverPort: portSnapshot,
                     isServerActive: activeSnapshot,

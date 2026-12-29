@@ -140,7 +140,7 @@ public class ServerDiagnosticsServiceTests
 
         string md = ServerDiagnosticsService.BuildRedactedMarkdownReport(
             appName: "USBAnywhere Server",
-            appVersion: "3.7.1",
+            appVersion: "4.0.0",
             isPortableMode: true,
             driverStatusText: "Installed",
             devices: devices,
@@ -162,7 +162,7 @@ public class ServerDiagnosticsServiceTests
     public void BuildGitHubIssueUrl_IsValidAndBounded()
     {
         string url = ServerDiagnosticsService.BuildGitHubIssueUrl(
-            "oscarlosu-lab/USBAnywhere-Server", "USBAnywhere Server", "3.7.1", new string('a', 4000));
+            "oscarlosu-lab/USBAnywhere-Server", "USBAnywhere Server", "4.0.0", new string('a', 4000));
         Assert.StartsWith("https://github.com/oscarlosu-lab/USBAnywhere-Server/issues/new?", url);
         Assert.True(url.Length < 1900);
     }

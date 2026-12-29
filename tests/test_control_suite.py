@@ -209,7 +209,7 @@ class TestControlSuite(unittest.TestCase):
         mod = _load_ctl_module()
         self.assertEqual(mod.parse_version_tuple("v3.6.5"), (3, 6, 5))
         self.assertEqual(mod.parse_version_tuple("3.7.0"), (3, 7, 0))
-        self.assertTrue(mod.parse_version_tuple("3.7.1") > mod.parse_version_tuple("3.6.5"))
+        self.assertTrue(mod.parse_version_tuple("4.0.0") > mod.parse_version_tuple("3.6.5"))
         self.assertEqual(mod.extract_script_version('#!/usr/bin/env python3\nVERSION = "9.8.7"\n'), "9.8.7")
         self.assertEqual(mod.extract_script_version("no version here"), "")
 

@@ -2,7 +2,7 @@
 
 🌐 **Language / Idioma:** [English](README.md) | **Español**
 
-**v3.7.1** | [🌍 Sitio Web Oficial](https://oscarlosu-lab.github.io/USBAnywhere/) | [📦 Releases y Descargas](https://github.com/oscarlosu-lab/USBAnywhere-Server/releases/latest) | [🔗 Cliente USBAnywhere](https://github.com/oscarlosu-lab/USBAnywhere) | [📱 USBAnywhere Android](https://github.com/oscarlosu-lab/USBAnywhere-Android) | [💬 Comunidad Reddit](https://www.reddit.com/r/UsbAnywhere/) | [📖 Manual Windows](docs/USAGE_ES.md) | [🍎 Manual macOS](docs/USAGE_MACOS_ES.md) | [🛠️ Solución de Problemas](docs/TROUBLESHOOTING_ES.md)
+**v4.0.0** | [🌍 Sitio Web Oficial](https://oscarlosu-lab.github.io/USBAnywhere/) | [📦 Releases y Descargas](https://github.com/oscarlosu-lab/USBAnywhere-Server/releases/latest) | [🔗 Cliente USBAnywhere](https://github.com/oscarlosu-lab/USBAnywhere) | [📱 USBAnywhere Android](https://github.com/oscarlosu-lab/USBAnywhere-Android) | [💬 Comunidad Reddit](https://www.reddit.com/r/UsbAnywhere/) | [📖 Manual Windows](docs/USAGE_ES.md) | [🍎 Manual macOS](docs/USAGE_MACOS_ES.md) | [🛠️ Solución de Problemas](docs/TROUBLESHOOTING_ES.md)
 
 **Comparte periféricos USB locales desde PCs Windows y Apple Macs a través de tu red doméstica o VPN.**
 
@@ -35,7 +35,7 @@ Parte del **[Ecosistema de Código Abierto USBAnywhere v3.0+](https://github.com
 
 ---
 
-## 🆕 Novedades en v3.7.1
+## 🆕 Novedades en v4.0.0
 
 - 🔍 **Detección Universal de 6 Capas (Nombre, `Rev` y Clase USB-IF)**: Resolución independiente del idioma de Windows mediante SetupAPI (`FriendlyName`, drivers `oem*.inf`, `iProduct` con fallback `&MI_xx`), registro Joystick OEM, base offline `usb.ids` + `usb.ids.extra` empaquetada en el servidor y códigos USB-IF `CompatibleIds` (`275/275` tests .NET).
 - 💡 **Iconos y `Rev` Precisos**: Extracción de `REV_xxxx` desde `HardwareIds`, corrección de controladoras RGB/LED (`AURA LED Controller`) para que no salgan como mandos, y detección exacta de teclados, micrófonos, cámaras y pantallas.
@@ -123,7 +123,7 @@ Parte del **[Ecosistema de Código Abierto USBAnywhere v3.0+](https://github.com
 
 ## 🚀 Inicio Rápido — Servidor Windows
 
-1. Descarga `USBAnywhere-Server_Setup_v3.7.1.exe` o el archivo ZIP portable desde [USBAnywhere Server Última Release](https://github.com/oscarlosu-lab/USBAnywhere-Server/releases/latest).
+1. Descarga `USBAnywhere-Server_Setup_v4.0.0.exe` o el archivo ZIP portable desde [USBAnywhere Server Última Release](https://github.com/oscarlosu-lab/USBAnywhere-Server/releases/latest).
 2. Inicia `USBAnywhere-Server.exe` normalmente (`asInvoker`, sin pedir UAC al abrir; la elevación se solicita bajo demanda solo al instalar o vincular drivers).
 3. Haz clic en **📤 Compartir** en cualquier periférico (o en **⚡ Compartir Todo**).
 4. Haz clic en la **etiqueta verde con la IP** en la barra superior para copiar la dirección de tu servidor.
@@ -148,7 +148,7 @@ Consulta el [Manual de macOS en Español](docs/USAGE_MACOS_ES.md) o en [Inglés]
 
 ---
 
-## 🐧 Inicio Rápido — Servidor y Cliente Linux (`usbanywhere-ctl` v3.7.1)
+## 🐧 Inicio Rápido — Servidor y Cliente Linux (`usbanywhere-ctl` v4.0.0)
 
 En tu equipo Linux o Raspberry Pi, abre la **Terminal** y ejecuta:
 

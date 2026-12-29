@@ -1,10 +1,11 @@
 # CHANGELOG - USBAnywhere Server
 
-## [Unreleased]
+## [4.0.0] - 2026-12-29
 
 ### Added & Changed
-- **100% Native Windows USB/IP Server Engine**: Removed third-party user-space server software (`usbipd-win`); `NativeUsbipServerEngine`, `NativeVBoxDriverInstaller`, `VBoxUsbMonClient`, and `VBoxUsbFilterManager` run directly over untouched Oracle-signed **`VBoxUSB 7.2.24`** kernel drivers (`VBoxUSB.{sys,inf,cat}` + `VBoxUSBMon.sys`).
-- **Legacy `usbipd-win` Anti-Hang Migration Fix**: Added `PrepareLegacyServicesForUninstall(5000)` and `IsLegacyUsbipdMonitorPresent()` so legacy `VBoxUSBMon` `STOP_PENDING` states exit cleanly with reboot code `3010` instead of stalling on `MsiInstaller Error 1921`, backed by regression tests (`331/331` .NET server tests).
+- **Unified Ecosystem Version (`v4.0.0`)**: Aligned `USBAnywhere-Server`, `USBAnywhere`, and `USBAnywhere-Android` on `v4.0.0`.
+- **100% Native Windows USB/IP Server Engine**: Removed third-party user-space server software (`usbipd-win`); `NativeUsbipServerEngine`, `NativeVBoxDriverInstaller`, `VBoxUsbMonClient`, and `VBoxUsbFilterManager` run directly over untouched Oracle-signed **`VBoxUSB 7.2.24`** kernel drivers (`VBoxUSB.{sys,inf,cat}` + `VBoxUSBMon.sys`), with conditional `NeedsDriverUpdate` checks and CfgMgr32+CyclePort capture lifecycle.
+- **Legacy `usbipd-win` Anti-Hang Migration Fix**: Added `PrepareLegacyServicesForUninstall(5000)` and `IsLegacyUsbipdMonitorPresent()` so legacy `VBoxUSBMon` `STOP_PENDING` states exit cleanly with reboot code `3010` instead of stalling on `MsiInstaller Error 1921`, backed by regression tests (`354/354` .NET server tests).
 - **Obsidian UX, 15-Language Quick Switcher & Diagnostics**: Modernized UI styling, instant `English ↔ System` language toggle across 15 locales, and 1-click Zero-Leak diagnostic export.
 - **Complete Linux Uninstaller Parity**: Updated `scripts/uninstall-server-linux.sh` to remove `usbanywhere-autounbind.service`, legacy `usbanywhere-autobind.service`, `/etc/usbanywhere`, Avahi service, DualSense & autobind udev rules, and `/usr/local/bin/usbanywhere-mcp.py`.
 
