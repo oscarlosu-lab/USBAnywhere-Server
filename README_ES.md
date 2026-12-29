@@ -40,73 +40,12 @@ Parte del **[Ecosistema de Código Abierto USBAnywhere v3.0+](https://github.com
 
 ## 🆕 Novedades en v4.0.0
 
-- 🔍 **Detección Universal de 6 Capas (Nombre, `Rev` y Clase USB-IF)**: Resolución independiente del idioma de Windows mediante SetupAPI (`FriendlyName`, drivers `oem*.inf`, `iProduct` con fallback `&MI_xx`), registro Joystick OEM, base offline `usb.ids` + `usb.ids.extra` empaquetada en el servidor y códigos USB-IF `CompatibleIds` (`275/275` tests .NET).
-- 💡 **Iconos y `Rev` Precisos**: Extracción de `REV_xxxx` desde `HardwareIds`, corrección de controladoras RGB/LED (`AURA LED Controller`) para que no salgan como mandos, y detección exacta de teclados, micrófonos, cámaras y pantallas.
-- 🍎 **Binario Universal macOS (`arm64` + `x86_64`)**: Compilación Swift universal estable en `macos-15-intel`.
+- 🪟 **Servidor Windows 100% Nativo**: Sin `usbipd-win`; funciona directamente sobre los drivers `VBoxUSB 7.2.24` firmados por Oracle sin modificar, con comprobación condicional de actualización.
+- 🛠️ **Migración Limpia**: Los servicios heredados de `usbipd-win` ya no bloquean la actualización (código de reinicio `3010`).
+- 🔍 **Mejores Nombres de Dispositivo**: Detección universal de nombre, `Rev` y clase, independiente del idioma de Windows.
+- 🎨 **Interfaz Renovada**: Cambio `Inglés ↔ Sistema` (15 idiomas) y diagnóstico Zero-Leak en 1 clic.
 
-## 🆕 Novedades en v3.7.0
-
-- 🔌 **Puerto TCP USB/IP Personalizado (`#45`)**: Configura un puerto TCP personalizado en Ajustes del servidor Windows (reenvío transparente + reglas de firewall automáticas) o con `usbanywhere-ctl policy port <puerto>` en Linux manteniendo control/descubrimiento en `3241`.
-- 👥 **Multiusuario y Equipos Compartidos (`#44`)**: Modo estricto solo compartidos (`OnlyExposeSharedDevices` / `policy only-shared`), alias en servidor por `VID:PID:Serial` / `bus:<busid>` / `VID:PID`, visibilidad de ocupante y flujo **Solicitar liberación** en Windows Server, Linux `usbanywhere-ctl` y los 15 idiomas.
-- 🍎 **Endurecimiento macOS Swift y TLS**: Cuotas URB por endpoint (`32`), escritor TCP acotado desacoplado (`256`), `selectAlternateInterface` endurecido con abort síncrono y re-indexado garantizado, tolerancia a stalls HID `SET_IDLE`/`SET_PROTOCOL`, metadatos Bonjour `audio=1` y TCP keep-alive + `AllowRenegotiation = false` en `TlsTunnelService` (`216/216` tests .NET).
-
-## 🆕 Novedades en v3.6.1
-
-- 🍎 **Paridad `IOUSBHost` y Diagnósticos en macOS**: Polling ajustado por `bInterval`, aborto síncrono y drenaje de 30s al desconectar, toma de control de sesiones obsoletas y `hardware_fingerprint.json` anónimo en los paquetes de `DiagnosticsExporter`.
-- 🐧 **Endurecimiento de Drivers y Serie en Linux**: Protección `no_prebind_reset` para dongles/mandos sensibles, lectura de serie vía sysfs y restauración automática de drivers al desvincular.
-- 🔐 **Interfaz macOS en 15 Idiomas y Rate-Limit de Control**: Localización completa en 15 idiomas con soporte RTL, limitación de tasa en TCP `3241`, limpieza de firewall y `System.Management` `10.0.16`.
-
-## 🆕 Novedades en v3.5.8
-
-- 🌍 **Interfaz en 15 idiomas**: el servidor Windows incluye `es`, `en`, `zh-CN`, `ja`, `ko`, `de`, `fr`, `pt`, `hi`, `ar` (RTL), `ru`, `it`, `id`, `tr` y `pl` con autodetección del idioma del sistema y botón **Inglés ↔ Sistema**.
-- 🏷️ **Mejores nombres de dispositivos**: base de datos USB extra y fallback de descriptores `iManufacturer`/`iProduct` cuando un `VID:PID` no aparece en `usb.ids`.
-- 🛡️ **Hardening y paridad**: `usbanywhere-ctl` `v3.6.8`, `SHA256SUMS.txt` en LF, timeouts en tests y política de seguridad en español (`SECURITY_ES.md`).
-
-## 🆕 Novedades en v3.5.7
-
-- 🍎 **Robustez del transporte `IOUSBHost` en macOS**: `TCP_NODELAY` en los sockets USB/IP para menor latencia de entrada, guarda de excepciones Objective-C (`MacObjCGuard`) para que una excepción de IOKit no tumbe el daemon, y gestión de inactividad basada en keepalive que libera el hardware capturado cuando el cliente desaparece de verdad.
-- 🐧 **Mantenimiento del servidor Linux (`usbanywhere-ctl update`)**: Nuevo actualizador en un comando; el instalador ya no hace actualizaciones parciales en Arch/Manjaro (`pacman -Syu`), la unidad systemd se recupera limpiamente al reiniciar y los Steam Controller / dongles Valve (`28de`) se liberan de `hid-steam` antes del bind.
-
-## 🆕 Novedades en v3.5.6
-
-- 🩺 **Exportación de Logs de Diagnóstico en 1 Clic (Windows, macOS y Linux)**:
-  - **GUI Windows**: Botón **`🩺 Exportar log`** en el panel de actividad (y desde `🔍 Diagnóstico`) para generar un `.zip` redactado (`summary.txt`, `ui_activity.log`, `usbipd_list.txt` y `.log` recientes), abrir el Explorador con el archivo seleccionado y abrir GitHub Issues opcionalmente.
-  - **macOS Server**: Botón **`Export`** en *Live Server Activity* o `usbanywhere-server-mac export-logs`.
-  - **CLI Linux (`usbanywhere-ctl v3.6.5`)**: `usbanywhere-ctl export-logs` u opción `[e]` en el dashboard interactivo.
-
-## 🆕 Novedades en v3.5.4
-
-- 🍎 **Transporte USB Real `IOUSBHost` en macOS y Endurecimiento de Concurrencia (`#14`)**: Conectado `IOUSBHostSession` en `URBHandler`, rechazo de `OP_REP_IMPORT` si falla `deviceCapture`, colas serie FIFO por `(endpoint, direction)` (`EndpointQueuePool`), pipes IN con `completionTimeout: 0` abortables vía `IOUSBHostPipe.__abort(with: .synchronous)`, `actualLength` OUT y ZLP (`nil`), `RET_UNLINK` atómico (`-104`/`0`), `clearStall()` y `SO_KEEPALIVE` + cierre limpio en `EAGAIN`.
-- 🙏 **Créditos**: Gracias a **[@wxz2672554287](https://github.com/wxz2672554287)** por diagnosticar y aportar el fix inicial del transporte macOS `IOUSBHostSession` y keepalive `EAGAIN` (`#14`).
-
-## 🆕 Novedades en v3.5.3
-
-- 🎮 **Nombres Reales OEM de Mandos y Simuladores (`GameControllerNameService`)**: Resuelve nombres reales de volantes, pedales, aceleradores y HOTAS desde el registro Joystick OEM de Windows en lugar de `USB Input Device`, junto con iconos para `CAMMUS`, `Moza`, `Thrustmaster`, `Fanatec`, `VKB`, `VIRPIL` y `WinWing`.
-- 🔧 **Detección Estricta de `usbipd-win` en Modo Portable (`DriverInstaller`, `UsbipdService`)**: Verifica la subclave `Devices` del registro para ofrecer la instalación del driver antes de consultar dispositivos USB.
-- 🙏 **Créditos**: Gracias a **[@drowhunter](https://github.com/drowhunter)** por las mejoras de nombres OEM de simuladores/joysticks y detección del driver portable.
-
-## 🆕 Novedades en v3.5.2
-
-- ⚡ **Arranque Instantáneo (`asInvoker`) y Elevación Bajo Demanda**: Abre al instante como usuario estándar sin bloquearse esperando UAC al iniciar (`runascurrentuser` tras instalar). Las acciones privilegiadas (`usbipd` bind/unbind, reglas de firewall en un solo lote `netsh -f` e instalación de driver MSI) solicitan elevación solo cuando hace falta.
-- 🛡️ **Badge Interactivo Admin/Usuario**: Muestra un badge ámbar `USUARIO` en modo estándar que permite reiniciar con privilegios de Administrador en un solo clic.
-
-## 🆕 Novedades en v3.5.1
-
-- 🏷️ **Versión Real en Tiempo de Ejecución**: Corregido el log de arranque y la cabecera para mostrar la versión real del ensamblado.
-- 🌐 **Instalador Windows Bilingüe (`#27`)**: Añadidos `[CustomMessages]` en inglés y español para las tareas y accesos directos de desinstalación en `USBAnywhere-Server.iss`.
-- 🍎 **Paridad de Versión macOS**: Sincronizadas las cadenas de versión de la UI Swift, metadatos Bonjour TXT y registros Avahi a `v3.5.1`.
-
-## 🆕 Novedades en v3.5.0
-- 🔐 **Emparejamiento 6 dígitos y Túnel TLS 1.3 Opcional (`PairingService`, `TlsTunnelService`)** - Códigos de un solo uso (TTL 5 min), filtro `BindAddress` en TCP/UDP/Firewall (`3240, 3241, 3243`), fingerprint TLS SHA-256 y columna `Rev` (`[Rev:XXXX]`).
-- 🪟 **Sincronización tras Suspensión y Aislamiento Multi-Sesión (`PowerModes.Resume`, `SessionIsolationService`)**.
-- 🍎 **macOS `IOUSBHost` Real y Micrófono Virtual UAC1 (`IOUSBHostSession`, `VirtualMacMicDevice`)** - Pipes Bulk/Interrupt reales, captura `AVAudioEngine` 48 kHz y comprobador de releases SHA-256.
-- 🐧 **Control Suite Linux Sincronizado y Servidor MCP (`usbanywhere-ctl`, `usbanywhere-mcp.py`)**.
-
-## 🆕 Novedades en v3.4.0
-
-- 🔒 **Lista Blanca de IPs y Auth por Token en API de Control (`usbanywhere-ctl`, `ControlServer.swift`)** — Filtrado opcional `allowed_ips` y autenticación `control_token` por HMAC en tiempo constante sobre TCP `3241` (`policy allow-ip|deny-ip|set-token|clear-token`).
-- 💾 **Detección de Almacenamiento UAS** — Detecta unidades USB Attached SCSI (`uas`) junto a `usb-storage` y muestra avisos de compatibilidad antes de compartir SSDs externos.
-- 🛡️ **Endurecimiento de Lista Blanca en Windows (`DiscoveryResponderService.cs`)** — Aplica la lista blanca de IPs configurada también sobre las consultas de inventario en TCP `3241`.
+> 📜 Historial completo de versiones anteriores: [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
