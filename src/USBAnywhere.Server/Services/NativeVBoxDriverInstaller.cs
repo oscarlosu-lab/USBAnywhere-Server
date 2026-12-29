@@ -138,6 +138,70 @@ public static class NativeVBoxDriverInstaller
 
     public static bool IsVBoxUsbMonReachable() => VBoxUsbMonClient.TryProbeVersion().Reachable;
 
+    public static bool EvaluateNeedsDriverUpdate(
+        bool legacyUsbipdPresent,
+        bool serviceInstalled,
+        bool isForeignVirtualBox,
+        bool bundledFilesPresent,
+        bool monitorSysMatches,
+        bool vboxUsbSysExists,
+        bool vboxUsbSysMatches)
+    {
+        if (!bundledFilesPresent) return false;
+        if (legacyUsbipdPresent) return true;
+        if (isForeignVirtualBox) return false;
+        if (!serviceInstalled) return true;
+        if (!monitorSysMatches) return true;
+        if (vboxUsbSysExists && !vboxUsbSysMatches) return true;
+        return false;
+    }
+
+    public static bool NeedsDriverUpdate(string driversDir)
+    {
+        if (!OperatingSystem.IsWindows() || string.IsNullOrWhiteSpace(driversDir) || !Directory.Exists(driversDir))
+            return false;
+
+        string bundledMon = Path.Combine(driversDir, "VBoxUSBMon.sys");
+        string bundledUsb = Path.Combine(driversDir, "VBoxUSB.sys");
+        string bundledInf = Path.Combine(driversDir, "VBoxUSB.inf");
+        bool bundledOk = File.Exists(bundledMon) && File.Exists(bundledUsb) && File.Exists(bundledInf);
+        if (!bundledOk)
+            return false;
+
+        bool legacyPresent = LegacyUsbipdRemover.IsInstalled() || IsLegacyUsbipdMonitorPresent();
+        string sysMonDst = Path.Combine(Environment.SystemDirectory, "drivers", "VBoxUSBMon.sys");
+        string sysUsbDst = Path.Combine(Environment.SystemDirectory, "drivers", "VBoxUSB.sys");
+
+        bool serviceInstalled = false;
+        bool isForeign = false;
+        IntPtr scm = OpenSCManagerW(null, null, SC_MANAGER_CONNECT);
+        if (scm != IntPtr.Zero)
+        {
+            try
+            {
+                IntPtr svc = OpenServiceW(scm, VBoxUsbMonServiceName, SERVICE_QUERY_CONFIG);
+                if (svc != IntPtr.Zero)
+                {
+                    serviceInstalled = true;
+                    try
+                    {
+                        string? existingBin = TryGetServiceBinaryPath(svc);
+                        isForeign = IsForeignVirtualBoxPath(existingBin, sysMonDst);
+                    }
+                    finally { CloseServiceHandle(svc); }
+                }
+            }
+            finally { CloseServiceHandle(scm); }
+        }
+
+        bool monMatches = File.Exists(sysMonDst) && FilesEqual(bundledMon, sysMonDst);
+        bool usbExists = File.Exists(sysUsbDst);
+        bool usbMatches = usbExists && FilesEqual(bundledUsb, sysUsbDst);
+
+        return EvaluateNeedsDriverUpdate(
+            legacyPresent, serviceInstalled, isForeign, bundledOk, monMatches, usbExists, usbMatches);
+    }
+
     public static (bool Success, string Message) InstallSignedDrivers(string driversDir)
     {
         if (!OperatingSystem.IsWindows())

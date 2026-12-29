@@ -873,4 +873,27 @@ public class NativeVBoxServerTests
         public Task<bool> ResetDeviceAsync(CancellationToken ct) => Task.FromResult(true);
         public void Dispose() { }
     }
+
+    [Theory]
+    [InlineData(false, false, false, true, false, false, false, true)]   // fresh missing
+    [InlineData(true, true, false, true, true, true, true, true)]         // legacy usbipd present
+    [InlineData(false, true, false, true, true, true, true, false)]       // up-to-date
+    [InlineData(false, true, false, true, false, true, true, true)]       // outdated VBoxUSBMon.sys
+    [InlineData(false, true, false, true, true, true, false, true)]       // outdated VBoxUSB.sys
+    [InlineData(false, true, false, true, true, false, false, false)]     // VBoxUSB.sys absent right after fresh install
+    [InlineData(false, true, true, true, false, false, false, false)]     // foreign VirtualBox never touched
+    [InlineData(false, false, false, false, false, false, false, false)]  // missing bundled files
+    public void NativeVBoxDriverInstaller_EvaluateNeedsDriverUpdate_CoversAllCases(
+        bool legacyPresent,
+        bool serviceInstalled,
+        bool isForeign,
+        bool bundledPresent,
+        bool monMatches,
+        bool usbExists,
+        bool usbMatches,
+        bool expected)
+    {
+        Assert.Equal(expected, NativeVBoxDriverInstaller.EvaluateNeedsDriverUpdate(
+            legacyPresent, serviceInstalled, isForeign, bundledPresent, monMatches, usbExists, usbMatches));
+    }
 }

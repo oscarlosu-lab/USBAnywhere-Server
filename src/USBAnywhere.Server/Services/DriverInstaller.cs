@@ -22,8 +22,12 @@ public class DriverInstaller
     /// <summary>Set when Windows must restart before the new drivers can load.</summary>
     public bool RebootRequired { get; private set; }
 
-    /// <summary>True when the drivers are ours to use: a leftover usbipd-win still has to be replaced.</summary>
-    public bool IsReady() => IsUsbipdInstalled() && !LegacyUsbipdRemover.IsInstalled();
+    /// <summary>True when the drivers are ours to use and match the bundled signed binaries.</summary>
+    public bool IsReady() => IsUsbipdInstalled() && !LegacyUsbipdRemover.IsInstalled() && !NeedsDriverUpdate();
+
+    public bool NeedsDriverUpdate() =>
+        NativeVBoxDriverInstaller.NeedsDriverUpdate(
+            Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "drivers"));
 
     public bool IsUsbipdInstalled() =>
         NativeVBoxDriverInstaller.IsVBoxUsbMonServiceInstalled() ||

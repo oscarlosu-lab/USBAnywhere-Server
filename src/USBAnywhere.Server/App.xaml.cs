@@ -27,7 +27,8 @@ public partial class App : System.Windows.Application
     {
         bool installVBox = e.Args.Any(a => a.Equals("--install-vbox-drivers", StringComparison.OrdinalIgnoreCase));
         bool uninstallVBox = e.Args.Any(a => a.Equals("--uninstall-vbox-drivers", StringComparison.OrdinalIgnoreCase));
-        if (installVBox || uninstallVBox)
+        bool ensureVBox = e.Args.Any(a => a.Equals("--ensure-vbox-drivers", StringComparison.OrdinalIgnoreCase));
+        if (installVBox || uninstallVBox || ensureVBox)
         {
             using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
             bool isAdmin = new System.Security.Principal.WindowsPrincipal(identity)
@@ -39,7 +40,13 @@ public partial class App : System.Windows.Application
             }
 
             string driversDir = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "drivers");
-            var res = installVBox
+            if (ensureVBox && !NativeVBoxDriverInstaller.NeedsDriverUpdate(driversDir))
+            {
+                Environment.Exit(0);
+                return;
+            }
+
+            var res = (installVBox || ensureVBox)
                 ? NativeVBoxDriverInstaller.InstallSignedDrivers(driversDir)
                 : NativeVBoxDriverInstaller.UninstallVBoxUsbMonService();
             Environment.Exit(res.Success ? 0
