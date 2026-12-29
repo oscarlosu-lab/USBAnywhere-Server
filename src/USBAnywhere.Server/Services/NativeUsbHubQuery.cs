@@ -185,6 +185,64 @@ public static class NativeUsbHubQuery
         return ok;
     }
 
+    private static readonly string[] LpmErrataControllerTokens =
+    {
+        "VEN_1912&DEV_0013", // Renesas uPD720200
+        "VEN_1912&DEV_0014", // Renesas uPD720201
+        "VEN_1912&DEV_0015", // Renesas uPD720202
+        "VEN_1B6F&DEV_7023", // Etron EJ168
+        "VEN_1B6F&DEV_7052", // Etron EJ188
+        "VEN_1B73&DEV_1000", // Fresco Logic FL1000
+        "VEN_1B73&DEV_1100", // Fresco Logic FL1100
+        "VEN_1106&DEV_3432", // VIA VL800
+        "VEN_1106&DEV_3483", // VIA VL805
+        "VEN_1B21&DEV_1042"  // ASMedia ASM1042
+    };
+
+    /// <summary>
+    /// Walks the PnP device tree upward to find the PCI USB host controller instance ID.
+    /// Read-only; returns null on non-Windows or if the ancestor chain has no PCI node.
+    /// </summary>
+    public static string? FindHostControllerInstanceId(string instanceId)
+    {
+        if (!OperatingSystem.IsWindows() || string.IsNullOrWhiteSpace(instanceId))
+            return null;
+        if (CM_Locate_DevNodeW(out uint node, instanceId, 0) != 0)
+            return null;
+
+        var idBuf = new char[400];
+        for (int depth = 0; depth < 8; depth++)
+        {
+            if (CM_Get_Parent(out uint parent, node, 0) != 0)
+                return null;
+            if (CM_Get_Device_IDW(parent, idBuf, idBuf.Length, 0) != 0)
+                return null;
+            string parentId = ReadZ(idBuf);
+            if (parentId.StartsWith("PCI\\", StringComparison.OrdinalIgnoreCase))
+                return parentId;
+            node = parent;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Identifies legacy/add-in xHCI controllers known to drop SuperSpeed links on U1/U2 idle timeouts under USBHUB3.
+    /// Intel and AMD integrated controllers return false.
+    /// </summary>
+    public static bool IsLpmErrataHostController(string? controllerInstanceId)
+    {
+        if (string.IsNullOrWhiteSpace(controllerInstanceId) ||
+            !controllerInstanceId.StartsWith("PCI\\", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        foreach (string token in LpmErrataControllerTokens)
+        {
+            if (controllerInstanceId.Contains(token, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        return false;
+    }
+
     internal static string? FindHubPath(string instanceId)
     {
         if (CM_Locate_DevNodeW(out uint node, instanceId, 0) != 0 || CM_Get_Parent(out uint parent, node, 0) != 0)

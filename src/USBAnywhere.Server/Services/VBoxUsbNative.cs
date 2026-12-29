@@ -162,6 +162,14 @@ public static class VBoxUsbIoctl
         _ => -71
     };
 
+    /// <summary>Maps a Win32 error from SEND_URB to a Linux errno: cancelled, removed/invalid state, or protocol error.</summary>
+    public static int MapWin32ErrorToLinuxErrno(int error) => error switch
+    {
+        995 => -104,                  // ERROR_OPERATION_ABORTED -> -ECONNRESET
+        433 or 1167 or 22 => -19,     // ERROR_NO_SUCH_DEVICE / ERROR_DEVICE_NOT_CONNECTED / ERROR_BAD_COMMAND (STATUS_INVALID_DEVICE_STATE) -> -ENODEV
+        _ => -71                      // -EPROTO
+    };
+
     [StructLayout(LayoutKind.Sequential, Pack = 4)]
     public struct USBSUP_VERSION
     {
@@ -394,16 +402,12 @@ internal static class VBoxUsbWin32
     public const uint FILE_FLAG_OVERLAPPED = 0x40000000;
     public const int ERROR_IO_PENDING = 997;
     public const int ERROR_OPERATION_ABORTED = 995;
+    public const int ERROR_BAD_COMMAND = 22;
     public const int ERROR_NO_SUCH_DEVICE = 433;
     public const int ERROR_DEVICE_NOT_CONNECTED = 1167;
 
-    /// <summary>Maps a failed SEND_URB to a Linux errno: cancelled, unplugged or generic protocol error.</summary>
-    public static int MapWin32ToLinuxErrno(int error) => error switch
-    {
-        ERROR_OPERATION_ABORTED => -104,
-        ERROR_NO_SUCH_DEVICE or ERROR_DEVICE_NOT_CONNECTED => -19,
-        _ => -71
-    };
+    /// <summary>Maps a failed SEND_URB to a Linux errno: cancelled, unplugged/invalid state or generic protocol error.</summary>
+    public static int MapWin32ToLinuxErrno(int error) => VBoxUsbIoctl.MapWin32ErrorToLinuxErrno(error);
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true, ExactSpelling = true)]
     public static extern SafeFileHandle CreateFileW(
@@ -1136,7 +1140,7 @@ public sealed class VBoxUsbDeviceClient : IUsbDeviceTransport
             int err = Marshal.GetLastWin32Error();
             if (err != VBoxUsbWin32.ERROR_IO_PENDING)
             {
-                if (isControlMsg)
+                if (isControlMsg && err != VBoxUsbWin32.ERROR_OPERATION_ABORTED)
                     LogService.Info($"VBoxUSB EP0 SUBMIT failed synchronously: win32={err} ep={request.EndpointAddress:X2} isIn={request.IsIn} len={dataLen}");
                 CleanupNative();
                 return Task.FromResult(new UsbUrbResult { Status = VBoxUsbWin32.MapWin32ToLinuxErrno(err) });
@@ -1173,7 +1177,7 @@ public sealed class VBoxUsbDeviceClient : IUsbDeviceTransport
                         if (!VBoxUsbWin32.GetOverlappedResult(_handle, ovlPtr, out _, false))
                         {
                             int ovlErr = Marshal.GetLastWin32Error();
-                            if (isControlMsg)
+                            if (isControlMsg && ovlErr != VBoxUsbWin32.ERROR_OPERATION_ABORTED)
                                 LogService.Info($"VBoxUSB EP0 OVERLAPPED failed: win32={ovlErr} ep={request.EndpointAddress:X2} isIn={request.IsIn} len={dataLen}");
                             res = new UsbUrbResult { Status = VBoxUsbWin32.MapWin32ToLinuxErrno(ovlErr) };
                         }

@@ -142,6 +142,14 @@ public sealed class VBoxUsbCaptureManager : IDisposable
         }
     }
 
+    /// <summary>
+    /// Only SuperSpeed (USB 3.0+) devices behind xHCI controllers with known U1/U2 idle-drop errata
+    /// need an idle keep-alive. Low/Full/High-Speed devices (joysticks, HID, audio, printers) and
+    /// Intel/AMD controllers are never touched.
+    /// </summary>
+    public static bool ShouldEnableSuperSpeedIdleKeepAlive(uint linuxSpeed, string? controllerInstanceId) =>
+        linuxSpeed >= 5u && NativeUsbHubQuery.IsLpmErrataHostController(controllerInstanceId);
+
     public async Task<IUsbDeviceTransport?> CaptureAndOpenAsync(
         NativeUsbDeviceInfo device,
         CancellationToken ct,
@@ -166,6 +174,9 @@ public sealed class VBoxUsbCaptureManager : IDisposable
             _log?.Invoke($"Failed to open VBoxUSBMon monitor: {ex.Message}");
             return null;
         }
+
+        string? hostControllerId = NativeUsbHubQuery.FindHostControllerInstanceId(device.InstanceId);
+        bool useSuperSpeedKeepAlive = ShouldEnableSuperSpeedIdleKeepAlive(hubDetails?.LinuxSpeed ?? 0u, hostControllerId);
 
         if (!BeginDeviceRestart(device.InstanceId, out uint devInst, out string? hubPath, out string? restartErr))
         {
@@ -195,7 +206,15 @@ public sealed class VBoxUsbCaptureManager : IDisposable
                     try
                     {
                         var client = VBoxUsbDeviceClient.Open(match.Path);
-                        return new CapturedVBoxTransport(client, () => Release(mon, filterId, device, match.InstanceId, hubPath));
+                        IUsbDeviceTransport transport = new CapturedVBoxTransport(
+                            client,
+                            () => Release(mon, filterId, device, match.InstanceId, hubPath));
+                        if (useSuperSpeedKeepAlive)
+                        {
+                            _log?.Invoke($"Enabling SuperSpeed idle keep-alive for {device.BusId} ({hostControllerId}).");
+                            transport = new SuperSpeedIdleKeepAliveTransport(transport);
+                        }
+                        return transport;
                     }
                     catch (Win32Exception) when (DateTime.UtcNow < deadline)
                     {
@@ -464,4 +483,289 @@ public sealed class VBoxUsbCaptureManager : IDisposable
 
     [DllImport("cfgmgr32.dll", ExactSpelling = true)]
     private static extern int CM_Setup_DevNode(uint devInst, uint flags);
+}
+
+/// <summary>
+/// Sends a read-only GET_STATUS(DEVICE) on EP0 while idle after SET_CONFIGURATION(&gt;=1) so legacy xHCI
+/// controllers with U1/U2 idle-drop errata do not drop SuperSpeed links during host-driver delays.
+/// Never touches Bulk/Interrupt/Iso paths and never leaks synthetic replies onto the TCP wire.
+/// </summary>
+public sealed class SuperSpeedIdleKeepAliveTransport : IUsbDeviceTransport
+{
+    public const int DefaultIdleThresholdMs = 45;
+    public const int DefaultPollIntervalMs = 15;
+    private const int DisposeWaitMs = 200;
+    private const int ErrNoDevice = -19;
+
+    private static readonly byte[] GetDeviceStatusSetup = { 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00 };
+
+    private readonly IUsbDeviceTransport _inner;
+    private readonly int _idleThresholdMs;
+    private readonly object _kaLock = new();
+    private readonly CancellationTokenSource _kaCts = new();
+    private readonly System.Threading.Timer _timer;
+    private long _lastActivityTick;
+    private bool _configured;
+    private int _ep0InFlight;
+    private Task? _kaInFlight;
+    private int _disposed;
+
+    public SuperSpeedIdleKeepAliveTransport(
+        IUsbDeviceTransport inner,
+        int idleThresholdMs = DefaultIdleThresholdMs,
+        int pollIntervalMs = DefaultPollIntervalMs)
+    {
+        ArgumentNullException.ThrowIfNull(inner);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(idleThresholdMs);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pollIntervalMs);
+
+        _inner = inner;
+        _idleThresholdMs = idleThresholdMs;
+        Volatile.Write(ref _lastActivityTick, Environment.TickCount64);
+        _timer = new System.Threading.Timer(OnTimerTick, null, pollIntervalMs, pollIntervalMs);
+    }
+
+    public async Task<UsbUrbResult> SubmitUrbAsync(UsbUrbRequest request, CancellationToken ct)
+    {
+        Volatile.Write(ref _lastActivityTick, Environment.TickCount64);
+        bool isEp0 = request.TransferType == UsbTransferType.Control || (request.EndpointAddress & 0x0F) == 0;
+        if (!isEp0)
+        {
+            var nonEp0Result = await _inner.SubmitUrbAsync(request, ct).ConfigureAwait(false);
+            Volatile.Write(ref _lastActivityTick, Environment.TickCount64);
+            return nonEp0Result;
+        }
+
+        Task? pendingKa;
+        lock (_kaLock)
+        {
+            _ep0InFlight++;
+            pendingKa = _kaInFlight;
+        }
+
+        try
+        {
+            if (pendingKa != null)
+            {
+                try { await pendingKa.WaitAsync(ct).ConfigureAwait(false); }
+                catch when (!ct.IsCancellationRequested) { }
+            }
+
+            var result = await _inner.SubmitUrbAsync(request, ct).ConfigureAwait(false);
+            Volatile.Write(ref _lastActivityTick, Environment.TickCount64);
+
+            lock (_kaLock)
+            {
+                if (result.Status == 0 && request.SetupPacket is { Length: >= 3 } s && s[0] == 0x00 && s[1] == 0x09)
+                    _configured = s[2] != 0;
+                else if (result.Status == ErrNoDevice)
+                    _configured = false;
+            }
+            return result;
+        }
+        finally
+        {
+            lock (_kaLock)
+            {
+                _ep0InFlight--;
+            }
+        }
+    }
+
+    public Task<bool> CancelEndpointAsync(byte endpointAddress, CancellationToken ct)
+    {
+        Volatile.Write(ref _lastActivityTick, Environment.TickCount64);
+        return _inner.CancelEndpointAsync(endpointAddress, ct);
+    }
+
+    public async Task<bool> SetConfigurationAsync(byte configurationValue, CancellationToken ct)
+    {
+        Task? pendingKa;
+        lock (_kaLock)
+        {
+            _ep0InFlight++;
+            pendingKa = _kaInFlight;
+        }
+        try
+        {
+            if (pendingKa != null)
+            {
+                try { await pendingKa.WaitAsync(ct).ConfigureAwait(false); }
+                catch when (!ct.IsCancellationRequested) { }
+            }
+            bool ok = await _inner.SetConfigurationAsync(configurationValue, ct).ConfigureAwait(false);
+            Volatile.Write(ref _lastActivityTick, Environment.TickCount64);
+            if (ok)
+            {
+                lock (_kaLock)
+                {
+                    _configured = configurationValue != 0;
+                }
+            }
+            return ok;
+        }
+        finally
+        {
+            lock (_kaLock)
+            {
+                _ep0InFlight--;
+            }
+        }
+    }
+
+    public async Task<bool> SelectInterfaceAsync(byte interfaceNumber, byte alternateSetting, CancellationToken ct)
+    {
+        Task? pendingKa;
+        lock (_kaLock)
+        {
+            _ep0InFlight++;
+            pendingKa = _kaInFlight;
+        }
+        try
+        {
+            if (pendingKa != null)
+            {
+                try { await pendingKa.WaitAsync(ct).ConfigureAwait(false); }
+                catch when (!ct.IsCancellationRequested) { }
+            }
+            bool ok = await _inner.SelectInterfaceAsync(interfaceNumber, alternateSetting, ct).ConfigureAwait(false);
+            Volatile.Write(ref _lastActivityTick, Environment.TickCount64);
+            return ok;
+        }
+        finally
+        {
+            lock (_kaLock)
+            {
+                _ep0InFlight--;
+            }
+        }
+    }
+
+    public async Task<bool> ClearEndpointHaltAsync(byte endpointAddress, CancellationToken ct)
+    {
+        Task? pendingKa;
+        lock (_kaLock)
+        {
+            _ep0InFlight++;
+            pendingKa = _kaInFlight;
+        }
+        try
+        {
+            if (pendingKa != null)
+            {
+                try { await pendingKa.WaitAsync(ct).ConfigureAwait(false); }
+                catch when (!ct.IsCancellationRequested) { }
+            }
+            bool ok = await _inner.ClearEndpointHaltAsync(endpointAddress, ct).ConfigureAwait(false);
+            Volatile.Write(ref _lastActivityTick, Environment.TickCount64);
+            return ok;
+        }
+        finally
+        {
+            lock (_kaLock)
+            {
+                _ep0InFlight--;
+            }
+        }
+    }
+
+    public async Task<bool> ResetDeviceAsync(CancellationToken ct)
+    {
+        Task? pendingKa;
+        lock (_kaLock)
+        {
+            _ep0InFlight++;
+            _configured = false;
+            pendingKa = _kaInFlight;
+        }
+        try
+        {
+            if (pendingKa != null)
+            {
+                try { await pendingKa.WaitAsync(ct).ConfigureAwait(false); }
+                catch when (!ct.IsCancellationRequested) { }
+            }
+            bool ok = await _inner.ResetDeviceAsync(ct).ConfigureAwait(false);
+            Volatile.Write(ref _lastActivityTick, Environment.TickCount64);
+            return ok;
+        }
+        finally
+        {
+            lock (_kaLock)
+            {
+                _ep0InFlight--;
+            }
+        }
+    }
+
+    private void OnTimerTick(object? state)
+    {
+        lock (_kaLock)
+        {
+            if (Volatile.Read(ref _disposed) != 0 || !_configured || _ep0InFlight > 0 || _kaInFlight != null)
+                return;
+            if ((Environment.TickCount64 - Volatile.Read(ref _lastActivityTick)) < _idleThresholdMs)
+                return;
+
+            var req = new UsbUrbRequest
+            {
+                SeqNum = 0,
+                TransferType = UsbTransferType.Control,
+                EndpointAddress = 0x80,
+                IsIn = true,
+                TransferFlags = 0x200u,
+                TransferBufferLength = 2,
+                SetupPacket = GetDeviceStatusSetup
+            };
+            _kaInFlight = RunKeepAliveAsync(req);
+        }
+    }
+
+    private async Task RunKeepAliveAsync(UsbUrbRequest req)
+    {
+        try
+        {
+            var res = await _inner.SubmitUrbAsync(req, _kaCts.Token).ConfigureAwait(false);
+            Volatile.Write(ref _lastActivityTick, Environment.TickCount64);
+            if (res.Status == ErrNoDevice)
+            {
+                lock (_kaLock)
+                {
+                    _configured = false;
+                }
+            }
+        }
+        catch
+        {
+            // Keep-alive cancellation or teardown.
+        }
+        finally
+        {
+            lock (_kaLock)
+            {
+                _kaInFlight = null;
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            return;
+        try { _timer.Dispose(); } catch { }
+        try { _kaCts.Cancel(); } catch { }
+
+        Task? pending;
+        lock (_kaLock)
+        {
+            _configured = false;
+            pending = _kaInFlight;
+        }
+        if (pending != null)
+        {
+            try { pending.Wait(DisposeWaitMs); } catch { }
+        }
+        try { _kaCts.Dispose(); } catch { }
+        _inner.Dispose();
+    }
 }

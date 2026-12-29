@@ -752,4 +752,125 @@ public class NativeVBoxServerTests
         public Task<bool> ResetDeviceAsync(CancellationToken ct) => Task.FromResult(true);
         public void Dispose() { }
     }
+
+    [Fact]
+    public void VBoxUsbIoctl_MapWin32ErrorToLinuxErrno_MapsInvalidDeviceStateToEnodev()
+    {
+        Assert.Equal(-19, VBoxUsbIoctl.MapWin32ErrorToLinuxErrno(22));   // ERROR_BAD_COMMAND / STATUS_INVALID_DEVICE_STATE
+        Assert.Equal(-19, VBoxUsbIoctl.MapWin32ErrorToLinuxErrno(433));  // ERROR_NO_SUCH_DEVICE
+        Assert.Equal(-19, VBoxUsbIoctl.MapWin32ErrorToLinuxErrno(1167)); // ERROR_DEVICE_NOT_CONNECTED
+        Assert.Equal(-104, VBoxUsbIoctl.MapWin32ErrorToLinuxErrno(995)); // ERROR_OPERATION_ABORTED
+        Assert.Equal(-71, VBoxUsbIoctl.MapWin32ErrorToLinuxErrno(31));   // ERROR_GEN_FAILURE -> -EPROTO
+    }
+
+    [Theory]
+    [InlineData(5u, @"PCI\VEN_1912&DEV_0014&SUBSYS_00000000&REV_03\4&388E5746&0&00E3", true)]
+    [InlineData(5u, @"PCI\VEN_1912&DEV_0015\4&1111&0&00", true)]
+    [InlineData(5u, @"PCI\VEN_1B6F&DEV_7023\4&1111&0&00", true)]
+    [InlineData(3u, @"PCI\VEN_1912&DEV_0014\4&1111&0&00", false)]
+    [InlineData(2u, @"PCI\VEN_1912&DEV_0014\4&1111&0&00", false)]
+    [InlineData(1u, @"PCI\VEN_1912&DEV_0014\4&1111&0&00", false)]
+    [InlineData(5u, @"PCI\VEN_8086&DEV_7AE0&SUBSYS_86941043&REV_11\3&11583659&0&A0", false)]
+    [InlineData(5u, @"PCI\VEN_1022&DEV_149C\4&1111&0&00", false)]
+    [InlineData(5u, null, false)]
+    public void SuperSpeedKeepAlive_Gating_OnlyActivatesOnSuperSpeedLpmErrataControllers(
+        uint linuxSpeed, string? controllerId, bool expected)
+    {
+        Assert.Equal(expected, VBoxUsbCaptureManager.ShouldEnableSuperSpeedIdleKeepAlive(linuxSpeed, controllerId));
+    }
+
+    [Fact]
+    public async Task SuperSpeedIdleKeepAliveTransport_SendsGetStatusOnlyAfterSetConfigAndIdle()
+    {
+        var fake = new RecordingTransport();
+        using var wrapper = new SuperSpeedIdleKeepAliveTransport(fake, idleThresholdMs: 25, pollIntervalMs: 10);
+
+        await Task.Delay(80);
+        Assert.Equal(0, fake.KeepAliveCount);
+
+        var setCfg1 = new UsbUrbRequest
+        {
+            SeqNum = 1,
+            TransferType = UsbTransferType.Control,
+            EndpointAddress = 0x00,
+            IsIn = false,
+            SetupPacket = new byte[] { 0x00, 0x09, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00 }
+        };
+        Assert.Equal(0, (await wrapper.SubmitUrbAsync(setCfg1, CancellationToken.None)).Status);
+
+        await Task.Delay(120);
+        Assert.True(fake.KeepAliveCount >= 1, $"Expected >=1 synthetic GET_STATUS keep-alive, got {fake.KeepAliveCount}.");
+
+        var setCfg0 = new UsbUrbRequest
+        {
+            SeqNum = 2,
+            TransferType = UsbTransferType.Control,
+            EndpointAddress = 0x00,
+            IsIn = false,
+            SetupPacket = new byte[] { 0x00, 0x09, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }
+        };
+        Assert.Equal(0, (await wrapper.SubmitUrbAsync(setCfg0, CancellationToken.None)).Status);
+        int countAfterDeconfig = fake.KeepAliveCount;
+
+        await Task.Delay(80);
+        Assert.Equal(countAfterDeconfig, fake.KeepAliveCount);
+    }
+
+    [Fact]
+    public async Task SuperSpeedIdleKeepAliveTransport_StopsOnEnodev()
+    {
+        var fake = new RecordingTransport { KeepAliveStatus = -19 };
+        using var wrapper = new SuperSpeedIdleKeepAliveTransport(fake, idleThresholdMs: 20, pollIntervalMs: 10);
+
+        var setCfg1 = new UsbUrbRequest
+        {
+            SeqNum = 1,
+            TransferType = UsbTransferType.Control,
+            EndpointAddress = 0x00,
+            IsIn = false,
+            SetupPacket = new byte[] { 0x00, 0x09, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00 }
+        };
+        await wrapper.SubmitUrbAsync(setCfg1, CancellationToken.None);
+
+        await Task.Delay(100);
+        int countAfterFirstEnodev = fake.KeepAliveCount;
+        Assert.InRange(countAfterFirstEnodev, 1, 2);
+
+        await Task.Delay(80);
+        Assert.Equal(countAfterFirstEnodev, fake.KeepAliveCount);
+    }
+
+    private sealed class RecordingTransport : IUsbDeviceTransport
+    {
+        private int _keepAliveCount;
+        public int KeepAliveCount => Volatile.Read(ref _keepAliveCount);
+        public int KeepAliveStatus { get; set; }
+
+        public Task<UsbUrbResult> SubmitUrbAsync(UsbUrbRequest request, CancellationToken ct)
+        {
+            if (request.SeqNum == 0 &&
+                request.EndpointAddress == 0x80 &&
+                request.TransferBufferLength == 2 &&
+                request.SetupPacket is { Length: 8 } s &&
+                s[0] == 0x80 && s[1] == 0x00)
+            {
+                Interlocked.Increment(ref _keepAliveCount);
+                return Task.FromResult(new UsbUrbResult
+                {
+                    Status = KeepAliveStatus,
+                    ActualLength = KeepAliveStatus == 0 ? 2u : 0u,
+                    InData = KeepAliveStatus == 0 ? new byte[] { 0x08, 0x00 } : null
+                });
+            }
+
+            return Task.FromResult(new UsbUrbResult { Status = 0, ActualLength = request.TransferBufferLength });
+        }
+
+        public Task<bool> CancelEndpointAsync(byte endpointAddress, CancellationToken ct) => Task.FromResult(true);
+        public Task<bool> SetConfigurationAsync(byte configurationValue, CancellationToken ct) => Task.FromResult(true);
+        public Task<bool> SelectInterfaceAsync(byte interfaceNumber, byte alternateSetting, CancellationToken ct) => Task.FromResult(true);
+        public Task<bool> ClearEndpointHaltAsync(byte endpointAddress, CancellationToken ct) => Task.FromResult(true);
+        public Task<bool> ResetDeviceAsync(CancellationToken ct) => Task.FromResult(true);
+        public void Dispose() { }
+    }
 }
