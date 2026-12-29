@@ -101,8 +101,8 @@ curl -fsSL https://raw.githubusercontent.com/oscarlosu-lab/USBAnywhere-Server/ma
 **Uso de `usbanywhere-ctl` como Cliente Linux (`vhci_hcd` + On-Demand `TCP 3241`)**:
 ```bash
 sudo usbanywhere-ctl scan                        # Descubrir servidores USBAnywhere en LAN y VPN
-sudo usbanywhere-ctl remote 192.168.1.50         # Listar dispositivos USB remotos (exportados + On-Demand)
-sudo usbanywhere-ctl connect 192.168.1.50 1-1.4  # Vincular dinámicamente y conectar el periférico remoto
+sudo usbanywhere-ctl remote 192.0.2.50         # Listar dispositivos USB remotos (exportados + On-Demand)
+sudo usbanywhere-ctl connect 192.0.2.50 1-1.4  # Vincular dinámicamente y conectar el periférico remoto
 sudo usbanywhere-ctl ports                       # Ver puertos virtuales USB conectados localmente
 sudo usbanywhere-ctl disconnect all              # Desconectar y devolver el periférico al host remoto
 ```
@@ -141,7 +141,7 @@ sudo usbanywhere-ctl unshare 1-1
 
 # Política de seguridad (TCP 3241) y parche DualSense SBC:
 sudo usbanywhere-ctl policy show
-sudo usbanywhere-ctl policy allow-ip 192.168.1.50
+sudo usbanywhere-ctl policy allow-ip 192.0.2.50
 sudo usbanywhere-ctl policy set-token <secreto>
 sudo usbanywhere-ctl fix-dualsense enable
 
