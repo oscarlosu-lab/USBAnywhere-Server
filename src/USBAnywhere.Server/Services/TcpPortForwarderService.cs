@@ -20,6 +20,7 @@ public sealed class TcpPortForwarderService : IDisposable
     private readonly int _listenPort;
     private readonly int _targetPort;
     private readonly string? _bindAddressOverride;
+    private readonly Func<IPEndPoint?, bool> _authorizeClient;
     private readonly SemaphoreSlim _connLimit = new(64, 64);
     private TcpListener? _listener;
     private CancellationTokenSource? _cts;
@@ -32,11 +33,13 @@ public sealed class TcpPortForwarderService : IDisposable
     public TcpPortForwarderService(
         int listenPort,
         int targetPort = DefaultUsbipPort,
-        string? bindAddress = null)
+        string? bindAddress = null,
+        Func<IPEndPoint?, bool>? authorizeClient = null)
     {
         _listenPort = listenPort;
         _targetPort = targetPort;
         _bindAddressOverride = bindAddress;
+        _authorizeClient = authorizeClient ?? (ep => SecurityHelper.IsRemoteClientAllowed(ep));
     }
 
     public void Start()
@@ -84,6 +87,13 @@ public sealed class TcpPortForwarderService : IDisposable
         {
             try
             {
+                var remoteEp = client.Client.RemoteEndPoint as IPEndPoint;
+                if (!_authorizeClient(remoteEp))
+                {
+                    LogService.Warn($"Port forwarder rejected unauthorized client: {remoteEp?.Address}");
+                    return;
+                }
+
                 acquired = await _connLimit.WaitAsync(TimeSpan.FromSeconds(2), ct);
                 if (!acquired) return;
 
@@ -96,7 +106,7 @@ public sealed class TcpPortForwarderService : IDisposable
 
                 using var connectCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 connectCts.CancelAfter(5000);
-                await upstream.ConnectAsync(IPAddress.Loopback, _targetPort, connectCts.Token);
+                await upstream.ConnectAsync(SecurityHelper.ResolveLocalUpstreamAddress(_bindAddressOverride ?? SettingsService.Current.BindAddress), _targetPort, connectCts.Token);
 
                 using var clientStream = client.GetStream();
                 using var upstreamStream = upstream.GetStream();

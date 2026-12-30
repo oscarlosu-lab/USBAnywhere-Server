@@ -10,6 +10,8 @@ using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text.RegularExpressions;
 
+using USBAnywhere.Server.Models;
+
 namespace USBAnywhere.Server.Services;
 
 /// <summary>
@@ -97,5 +99,41 @@ public static class SecurityHelper
         {
             // Best-effort hardening on restricted/non-NTFS filesystems.
         }
+    }
+
+    /// <summary>
+    /// Resolves the local upstream target IP matching the configured bind address.
+    /// Avoids forwarding to loopback when the server is bound to a specific interface IP.
+    /// </summary>
+    public static IPAddress ResolveLocalUpstreamAddress(string? bindAddress)
+    {
+        var bindIp = ResolveBindAddress(bindAddress);
+        if (Equals(bindIp, IPAddress.Any))
+            return IPAddress.Loopback;
+        if (Equals(bindIp, IPAddress.IPv6Any))
+            return IPAddress.IPv6Loopback;
+        return bindIp;
+    }
+
+    /// <summary>
+    /// Evaluates the configured IP whitelist consistently for direct TCP, TLS tunnel, and port forwarder clients.
+    /// </summary>
+    public static bool IsRemoteClientAllowed(IPEndPoint? remoteEp, AppSettings? settings = null)
+    {
+        settings ??= SettingsService.Current;
+        if (!settings.WhitelistEnabled)
+            return true;
+        if (remoteEp == null)
+            return false;
+
+        var addr = remoteEp.Address.IsIPv4MappedToIPv6
+            ? remoteEp.Address.MapToIPv4()
+            : remoteEp.Address;
+        if (IPAddress.IsLoopback(addr))
+            return true;
+
+        string ipText = addr.ToString();
+        return settings.WhitelistedIPs != null &&
+               settings.WhitelistedIPs.Any(w => !string.IsNullOrWhiteSpace(w) && string.Equals(w.Trim(), ipText, StringComparison.OrdinalIgnoreCase));
     }
 }

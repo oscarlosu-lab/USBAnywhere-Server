@@ -59,7 +59,7 @@ usbanywhere-server-mac unbind 1-1
 
 ### 3. Conectar desde el PC con Windows
 1. Abre **USBAnywhere Client** en tu PC Windows.
-2. Introduce la dirección IP de tu Mac (ej. `192.168.1.50`).
+2. Introduce la dirección IP de tu Mac (ej. `192.0.2.50`).
 3. Haz clic en **Listar / List Devices** (o pulsa la tecla **Enter**).
 4. Selecciona tu joystick o mando y pulsa **Conectar**.
 5. ¡Windows reconocerá el dispositivo de inmediato a través de sus controladores estándar PnP!

@@ -52,8 +52,15 @@ public static class LogService
     {
         var current = ex;
         var seen = new HashSet<Exception>();
-        while (current.InnerException != null && seen.Add(current))
+        while (seen.Add(current))
         {
+            if (current is AggregateException agg && agg.InnerExceptions.Count == 1)
+            {
+                current = agg.InnerExceptions[0];
+                continue;
+            }
+            if (current.InnerException == null)
+                break;
             string? fullName = current.GetType().FullName;
             bool isWrapper = current is System.Reflection.TargetInvocationException
                              || current is TypeInitializationException

@@ -348,17 +348,7 @@ public class UsbipdService : IDisposable
     }
 
     private static bool AuthorizeRemoteClient(IPEndPoint? remoteEp, string? busId)
-    {
-        var settings = SettingsService.Current;
-        if (!settings.WhitelistEnabled)
-            return true;
-        if (remoteEp == null || IPAddress.IsLoopback(remoteEp.Address))
-            return true;
-
-        string ipText = remoteEp.Address.ToString();
-        return settings.WhitelistedIPs != null &&
-               settings.WhitelistedIPs.Any(w => string.Equals(w.Trim(), ipText, StringComparison.OrdinalIgnoreCase));
-    }
+        => SecurityHelper.IsRemoteClientAllowed(remoteEp);
 
     private void OnAttachmentChanged(string busId, string? clientIp)
     {

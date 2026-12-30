@@ -18,6 +18,8 @@ public sealed class TlsTunnelService : IDisposable
     private readonly int _listenPort;
     private readonly int _targetPort;
     private readonly string? _bindAddressOverride;
+    private readonly string? _targetHostOverride;
+    private readonly Func<IPEndPoint?, bool> _authorizeClient;
     private readonly X509Certificate2 _certificate;
     private readonly SemaphoreSlim _connLimit = new(64, 64);
     private TcpListener? _listener;
@@ -32,14 +34,23 @@ public sealed class TlsTunnelService : IDisposable
         int listenPort = DefaultTlsPort,
         int targetPort = 3240,
         string? bindAddress = null,
-        X509Certificate2? certificate = null)
+        X509Certificate2? certificate = null,
+        string? targetHost = null,
+        Func<IPEndPoint?, bool>? authorizeClient = null)
     {
         _listenPort = listenPort;
         _targetPort = targetPort;
         _bindAddressOverride = bindAddress;
+        _targetHostOverride = targetHost;
+        _authorizeClient = authorizeClient ?? (ep => SecurityHelper.IsRemoteClientAllowed(ep));
         _certificate = certificate ?? CreateSelfSignedCertificate(Environment.MachineName);
         CertificateFingerprintSha256 = Convert.ToHexString(_certificate.GetCertHash(HashAlgorithmName.SHA256)).ToLowerInvariant();
     }
+
+    public bool MatchesConfig(int listenPort, int targetPort, string? bindAddress)
+        => _listenPort == listenPort &&
+           _targetPort == targetPort &&
+           string.Equals(_bindAddressOverride ?? string.Empty, bindAddress ?? string.Empty, StringComparison.OrdinalIgnoreCase);
 
     public static X509Certificate2 CreateSelfSignedCertificate(string machineName)
     {
@@ -174,6 +185,13 @@ public sealed class TlsTunnelService : IDisposable
         {
             try
             {
+                var remoteEp = client.Client.RemoteEndPoint as IPEndPoint;
+                if (!_authorizeClient(remoteEp))
+                {
+                    LogService.Warn($"TLS tunnel rejected unauthorized client: {remoteEp?.Address}");
+                    return;
+                }
+
                 acquired = await _connLimit.WaitAsync(TimeSpan.FromSeconds(2), ct);
                 if (!acquired) return;
 
@@ -196,7 +214,10 @@ public sealed class TlsTunnelService : IDisposable
 
                 using var upstream = new TcpClient();
                 ConfigureTunnelSocket(upstream);
-                await upstream.ConnectAsync(IPAddress.Loopback, _targetPort, hsCts.Token);
+                IPAddress targetAddr = !string.IsNullOrWhiteSpace(_targetHostOverride) && IPAddress.TryParse(_targetHostOverride, out var parsedTarget)
+                    ? parsedTarget
+                    : SecurityHelper.ResolveLocalUpstreamAddress(_bindAddressOverride ?? SettingsService.Current.BindAddress);
+                await upstream.ConnectAsync(targetAddr, _targetPort, hsCts.Token);
                 using var upStream = upstream.GetStream();
 
                 using var pumpCts = CancellationTokenSource.CreateLinkedTokenSource(ct);

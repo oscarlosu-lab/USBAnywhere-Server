@@ -164,7 +164,8 @@ public static class NativeVBoxDriverInstaller
         string bundledMon = Path.Combine(driversDir, "VBoxUSBMon.sys");
         string bundledUsb = Path.Combine(driversDir, "VBoxUSB.sys");
         string bundledInf = Path.Combine(driversDir, "VBoxUSB.inf");
-        bool bundledOk = File.Exists(bundledMon) && File.Exists(bundledUsb) && File.Exists(bundledInf);
+        string bundledCat = Path.Combine(driversDir, "VBoxUSB.cat");
+        bool bundledOk = File.Exists(bundledMon) && File.Exists(bundledUsb) && File.Exists(bundledInf) && File.Exists(bundledCat);
         if (!bundledOk)
             return false;
 
