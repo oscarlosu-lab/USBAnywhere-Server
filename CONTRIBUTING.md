@@ -1,5 +1,7 @@
 # Contributing to USBAnywhere-Server
 
+**🇬🇧 English** | [🇪🇸 Español](CONTRIBUTING_ES.md)
+
 Thank you for helping improve **USBAnywhere-Server**!
 
 ## Before You Start
