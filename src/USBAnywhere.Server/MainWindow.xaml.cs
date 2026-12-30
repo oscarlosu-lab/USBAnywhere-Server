@@ -33,7 +33,7 @@ public partial class MainWindow : Window
     private readonly DriverInstaller _driverInstaller;
     private readonly UpdateService _updateService;
     private readonly DiscoveryResponderService _discoveryService;
-    private readonly TlsTunnelService _tlsTunnelService;
+    private TlsTunnelService? _tlsTunnelService;
     private TcpPortForwarderService? _portForwarderService;
     private readonly LocalizationService _localization;
     private readonly DispatcherTimer _refreshTimer;
@@ -60,23 +60,29 @@ public partial class MainWindow : Window
         _usbipdService = new UsbipdService();
         _driverInstaller = new DriverInstaller();
         _updateService = new UpdateService();
-        _tlsTunnelService = new TlsTunnelService(SettingsService.Current.TlsPort, 3240);
         if (SettingsService.Current.TlsTunnelEnabled)
         {
-            _tlsTunnelService.Start();
+            EnsureTlsTunnelRunning();
         }
         SyncPortForwarderWithSettings();
         _discoveryService = new DiscoveryResponderService(
             _usbipdService,
             () => Dispatcher.InvokeAsync(RefreshDeviceListAsync),
-            tlsFingerprintProvider: () => _tlsTunnelService.IsRunning ? _tlsTunnelService.CertificateFingerprintSha256 : null);
+            tlsFingerprintProvider: () => _tlsTunnelService?.IsRunning == true ? _tlsTunnelService.CertificateFingerprintSha256 : null);
         _discoveryService.Start();
         _localization = new LocalizationService();
 
         _currentLanguage = LocalizationService.DetectSystemLanguage();
         _currentTheme = SettingsService.Current.Theme ?? "dark";
 
-        InitializeNotifyIcon();
+        try
+        {
+            InitializeNotifyIcon();
+        }
+        catch (Exception ex)
+        {
+            LogService.Error($"NotifyIcon initialization failed: {ex.Message}");
+        }
 
         _usbipdService.LogMessage += OnLogMessage;
         _driverInstaller.LogMessage += OnLogMessage;
@@ -92,7 +98,14 @@ public partial class MainWindow : Window
         UpdateUITexts();
         ThemeService.ApplyTheme(_currentTheme);
 
-        Microsoft.Win32.SystemEvents.PowerModeChanged += OnPowerModeChanged;
+        try
+        {
+            Microsoft.Win32.SystemEvents.PowerModeChanged += OnPowerModeChanged;
+        }
+        catch (Exception ex)
+        {
+            LogService.Warn($"PowerModeChanged registration skipped: {ex.Message}");
+        }
         Loaded += MainWindow_Loaded;
     }
 
@@ -154,7 +167,7 @@ public partial class MainWindow : Window
         _notifyIcon = new WinForms.NotifyIcon
         {
             Text = "USBAnywhere Server",
-            Visible = true
+            Visible = false
         };
 
         System.Drawing.Icon? loadedIcon = null;
@@ -206,6 +219,7 @@ public partial class MainWindow : Window
         }
 
         _notifyIcon.Icon = loadedIcon ?? System.Drawing.SystemIcons.Application;
+        _notifyIcon.Visible = true;
 
         _notifyIcon.DoubleClick += (s, e) => RestoreWindow();
 
@@ -684,14 +698,30 @@ public partial class MainWindow : Window
             SyncPortForwarderWithSettings();
             int effectivePort = SettingsService.Current.UsbipPort is >= 1024 and <= 65535 ? SettingsService.Current.UsbipPort : 3240;
             txtServerIp.Text = $"IP: {_primaryIp}:{effectivePort}";
-            if (SettingsService.Current.TlsTunnelEnabled && !_tlsTunnelService.IsRunning)
+            if (SettingsService.Current.TlsTunnelEnabled)
             {
-                _tlsTunnelService.Start();
+                EnsureTlsTunnelRunning();
             }
-            else if (!SettingsService.Current.TlsTunnelEnabled && _tlsTunnelService.IsRunning)
+            else if (_tlsTunnelService?.IsRunning == true)
             {
                 _tlsTunnelService.Stop();
             }
+        }
+    }
+
+    private void EnsureTlsTunnelRunning()
+    {
+        try
+        {
+            _tlsTunnelService ??= new TlsTunnelService(SettingsService.Current.TlsPort, 3240);
+            if (!_tlsTunnelService.IsRunning)
+            {
+                _tlsTunnelService.Start();
+            }
+        }
+        catch (Exception ex)
+        {
+            LogService.Error($"TLS tunnel initialization failed: {ex.Message}");
         }
     }
 
@@ -1403,7 +1433,7 @@ public partial class MainWindow : Window
         _refreshTimer.Stop();
         _usbipdService.Dispose();
         _discoveryService.Dispose();
-        _tlsTunnelService.Dispose();
+        _tlsTunnelService?.Dispose();
         _portForwarderService?.Dispose();
         _portForwarderService = null;
 

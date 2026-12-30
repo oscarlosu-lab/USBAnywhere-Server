@@ -171,6 +171,7 @@ usbanywhere-ctl logs
 ## 🙏 Credits
 
 - **[@drowhunter](https://github.com/drowhunter)** — Feedback and testing for `asInvoker` startup + on-demand UAC elevation behavior on Windows.
+- **[@wzb19880917](https://github.com/wzb19880917)** — Reporting the Windows Server startup crash that drove TLS certificate/tray initialization hardening (`#20`).
 
 ## 📄 License
 

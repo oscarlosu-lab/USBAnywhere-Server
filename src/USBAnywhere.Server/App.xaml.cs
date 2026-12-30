@@ -108,10 +108,17 @@ public partial class App : System.Windows.Application
     {
         LogService.Exception(e.Exception, "UI Thread");
 
+        var root = LogService.UnwrapException(e.Exception);
+        string detail = $"{root.GetType().Name}: {root.Message}";
+        if (!string.IsNullOrEmpty(LogService.CurrentLogFile))
+        {
+            detail += $"\n\nLog: {LogService.CurrentLogFile}";
+        }
+
         string sysLang = LocalizationService.DetectSystemLanguage();
         var loc = new LocalizationService();
         string title = loc.GetText("ui_error_title", sysLang);
-        string msg = loc.GetText("app_unexpected_error", sysLang, e.Exception.Message);
+        string msg = loc.GetText("app_unexpected_error", sysLang, detail);
 
         System.Windows.MessageBox.Show(
             msg,

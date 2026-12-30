@@ -48,20 +48,28 @@ public static class LogService
     public static void Warn(string message) => Log("WARN", message);
     public static void Error(string message) => Log("ERROR", message);
 
+    public static Exception UnwrapException(Exception ex)
+    {
+        var current = ex;
+        var seen = new HashSet<Exception>();
+        while (current.InnerException != null && seen.Add(current))
+        {
+            string? fullName = current.GetType().FullName;
+            bool isWrapper = current is System.Reflection.TargetInvocationException
+                             || current is TypeInitializationException
+                             || string.Equals(fullName, "System.Windows.Markup.XamlParseException", StringComparison.Ordinal);
+            if (!isWrapper)
+                break;
+            current = current.InnerException;
+        }
+        return current;
+    }
+
     public static void Exception(Exception ex, string? context = null)
     {
         var sb = new StringBuilder();
         sb.AppendLine($"EXCEPTION{(context != null ? $" in {context}" : "")}:");
-        sb.AppendLine($"  Type: {ex.GetType().FullName}");
-        sb.AppendLine($"  Message: {ex.Message}");
-        sb.AppendLine($"  StackTrace:");
-        sb.AppendLine(ex.StackTrace);
-
-        if (ex.InnerException != null)
-        {
-            sb.AppendLine($"  Inner: {ex.InnerException.Message}");
-        }
-
+        sb.AppendLine(ex.ToString());
         Log("FATAL", sb.ToString());
     }
 

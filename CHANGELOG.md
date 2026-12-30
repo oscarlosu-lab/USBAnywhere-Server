@@ -8,6 +8,7 @@
 - **Legacy `usbipd-win` Anti-Hang Migration Fix**: Added `PrepareLegacyServicesForUninstall(5000)` and `IsLegacyUsbipdMonitorPresent()` so legacy `VBoxUSBMon` `STOP_PENDING` states exit cleanly with reboot code `3010` instead of stalling on `MsiInstaller Error 1921`, backed by regression tests (`354/354` .NET server tests).
 - **Obsidian UX, 15-Language Quick Switcher & Diagnostics**: Modernized UI styling, instant `English ↔ System` language toggle across 15 locales, and 1-click Zero-Leak diagnostic export.
 - **Complete Linux Uninstaller Parity**: Updated `scripts/uninstall-server-linux.sh` to remove `usbanywhere-autounbind.service`, legacy `usbanywhere-autobind.service`, `/etc/usbanywhere`, Avahi service, DualSense & autobind udev rules, and `/usr/local/bin/usbanywhere-mcp.py`.
+- **Windows Server Startup Resilience (`#20`)**: Hardened `TlsTunnelService.CreateSelfSignedCertificate` against invalid/empty/non-IDN hostnames and PKCS#12 reload failures (with `EphemeralKeySet`/in-memory fallback), lazy-initialized `TlsTunnelService` only when enabled, guarded `InitializeNotifyIcon` (setting `Icon` before `Visible = true`) and `PowerModeChanged`, and added `LogService.UnwrapException` for actionable crash dialogs and full stack chains (`StartupResilienceTests`). Thanks to **[@wzb19880917](https://github.com/wzb19880917)** for reporting the startup crash.
 
 ## [3.7.1] - 2026-12-26
 

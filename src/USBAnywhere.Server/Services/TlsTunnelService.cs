@@ -43,25 +43,69 @@ public sealed class TlsTunnelService : IDisposable
 
     public static X509Certificate2 CreateSelfSignedCertificate(string machineName)
     {
+        string cn = SanitizeCn(machineName);
+        if (string.IsNullOrWhiteSpace(cn))
+            cn = "localhost";
+
         using var rsa = RSA.Create(2048);
         var req = new CertificateRequest(
-            $"CN=USBAnywhere-{SanitizeCn(machineName)}",
+            $"CN=USBAnywhere-{cn}",
             rsa,
             HashAlgorithmName.SHA256,
             RSASignaturePadding.Pkcs1);
         var san = new SubjectAlternativeNameBuilder();
         san.AddDnsName("localhost");
-        if (!string.IsNullOrWhiteSpace(machineName))
-            san.AddDnsName(SanitizeCn(machineName));
+        if (!string.Equals(cn, "localhost", StringComparison.OrdinalIgnoreCase) && IsValidDnsName(cn))
+        {
+            try
+            {
+                san.AddDnsName(cn);
+            }
+            catch (ArgumentException)
+            {
+                // Keep localhost + loopback SANs when machine name is not a valid IDN/DNS name.
+            }
+        }
         san.AddIpAddress(IPAddress.Loopback);
         req.CertificateExtensions.Add(san.Build());
 
         var cert = req.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(10));
-        return X509CertificateLoader.LoadPkcs12(cert.Export(X509ContentType.Pfx, "usbanywhere"), "usbanywhere");
+        byte[] pfx = cert.Export(X509ContentType.Pfx, "usbanywhere");
+        try
+        {
+            return X509CertificateLoader.LoadPkcs12(pfx, "usbanywhere");
+        }
+        catch (Exception ex) when (ex is CryptographicException or PlatformNotSupportedException)
+        {
+            try
+            {
+                return X509CertificateLoader.LoadPkcs12(pfx, "usbanywhere", X509KeyStorageFlags.EphemeralKeySet);
+            }
+            catch (Exception innerEx) when (innerEx is CryptographicException or PlatformNotSupportedException)
+            {
+                LogService.Warn($"PKCS#12 reload failed ({innerEx.Message}); using in-memory certificate.");
+                return cert;
+            }
+        }
     }
 
     private static string SanitizeCn(string s) =>
-        new string(s.Where(c => char.IsLetterOrDigit(c) || c == '-' || c == '.').ToArray());
+        new string((s ?? string.Empty).Where(c => char.IsLetterOrDigit(c) || c == '-' || c == '.').ToArray());
+
+    private static bool IsValidDnsName(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name) || name.Length > 253)
+            return false;
+
+        foreach (var label in name.Split('.'))
+        {
+            if (label.Length is 0 or > 63)
+                return false;
+            if (label[0] == '-' || label[^1] == '-')
+                return false;
+        }
+        return true;
+    }
 
     public void Start()
     {
