@@ -84,14 +84,14 @@ See [Troubleshooting Guide](TROUBLESHOOTING.md) or click **⚙️ Settings → �
 2. Click **🗑️ Uninstall Driver** if you wish to remove the USB capture driver service
 3. Use Windows Installed Apps to uninstall **USBAnywhere Server** (or delete the folder if using Portable mode)
 
-## Security, Pairing & Compatibility (`v3.5.0`)
+## Security, Pairing & Compatibility (`v4.0.0`)
 
 - **6-Digit Pairing & Optional TLS 1.3 Tunnel (`TCP 3243`)**: `PairingService` and `TlsTunnelService` generate single-use 6-digit pairing codes (5-minute TTL, 5-failure lockout), advertise SHA-256 certificate fingerprints, and scope `3240, 3241, 3243` listeners/firewall rules via `BindAddress`.
 - **Wake-from-Sleep Sync, `[Rev:XXXX]` & WTS Isolation**: Automatically re-synchronizes USB devices after Windows resume, displays hardware `Rev` in the Server UI, and enforces WTS session isolation.
 - **IP Whitelist Hardening**: When an IP whitelist is configured, `DiscoveryResponderService` enforces the allowlist on TCP `3241` inventory requests as well as discovery probes.
 - **Linux/macOS Control API & MCP (`usbanywhere-ctl`, `usbanywhere-mcp.py`)**: Supports `pair --json`, `tls-tunnel`, `allowed_ips`, constant-time HMAC `control_token`, loopback-only `PAIR_CREATE`, and `uas` storage notices.
 
-## Linux Server Maintenance (`v3.5.8`)
+## Linux Server Maintenance (`v4.0.0`)
 
 - **One-command update**: `sudo usbanywhere-ctl update` checks GitHub for a newer server release, verifies the installer script and applies it after a `[y/N]` confirmation (`--check` only reports; `--force` reinstalls services and rules).
 - **Arch / Manjaro**: The installer no longer performs partial upgrades (`pacman -Sy`); it uses a full upgrade (`pacman -Syu`) so system libraries are never left half-updated.
@@ -111,3 +111,12 @@ For shared offices or lab setups (such as USB license dongles shared across work
 - **Strict Shared-Only mode**: enable **Only expose explicitly shared devices** in the Windows Server **Settings** window, or run `usbanywhere-ctl policy only-shared on` on Linux (`off` to restore on-demand binding). When enabled, remote clients only see explicitly shared devices and on-demand `BIND` requests for unshared ports are rejected.
 - **Server-side nicknames**: right-click a device in the Windows Server list → **Set Nickname...**, or run `usbanywhere-ctl policy nickname <vid:pid:serial|bus:busid|vid:pid> "<Label>"` on Linux (`--clear` to remove). Nicknames are keyed by `VID:PID:Serial` when a real USB serial is available (falling back to `bus:<busid>` / `VID:PID`) and advertised automatically to every client.
 - **Occupant visibility & Request Release**: devices currently attached by another workstation display holder information and elapsed duration. Clients can send a **Request Release** prompt so the active holder can disconnect and hand over the device with one click.
+
+## 📸 Screenshots (v4.0.0)
+
+| Windows Server (Dark) | Windows Server (Light) |
+|---|---|
+| ![USBAnywhere Server v4.0.0 Dark](assets/captures/capture_01_server_dark.png) | ![USBAnywhere Server v4.0.0 Light](assets/captures/capture_02_server_light.png) |
+
+> **Key highlights in v4.0.0**: Native VBoxUSB 7.2.24 drivers, TLS tunnel with IP whitelist enforcement, resilient SAN certificate generation (#20), Universal macOS server binary, 15 languages, and 1-click redacted diagnostics.
+

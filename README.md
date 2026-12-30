@@ -168,6 +168,15 @@ usbanywhere-ctl logs
 - **Windows**: Windows 10/11 (x64), standard user launch (`asInvoker`; on-demand UAC elevation for driver setup/binding), TCP port 3240.
 - **macOS**: macOS 12 Monterey or newer (Apple Silicon M1/M2/M3/M4 or Intel x86_64), TCP port 3240.
 
+
+## 📸 Screenshots (v4.0.0)
+
+| Windows Server (Dark) | Windows Server (Light) |
+|---|---|
+| ![USBAnywhere Server v4.0.0 Dark](docs/assets/captures/capture_01_server_dark.png) | ![USBAnywhere Server v4.0.0 Light](docs/assets/captures/capture_02_server_light.png) |
+
+> **Key highlights in v4.0.0**: Native VBoxUSB 7.2.24 drivers, TLS tunnel with IP whitelist enforcement, resilient SAN certificate generation (#20), Universal macOS server binary, 15 languages, and 1-click redacted diagnostics.
+
 ## 🙏 Credits
 
 - **[@drowhunter](https://github.com/drowhunter)** — Feedback and testing for `asInvoker` startup + on-demand UAC elevation behavior on Windows.

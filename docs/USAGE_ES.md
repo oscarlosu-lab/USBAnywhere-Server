@@ -84,14 +84,14 @@ Consulta la [Guía de Solución de Problemas](TROUBLESHOOTING_ES.md) o entra en 
 2. Haz clic en **🗑️ Desinstalar Driver** si deseas eliminar también el servicio del driver de captura USB
 3. Desinstala **USBAnywhere Server** desde Configuración de Windows (o borra la carpeta si usas la versión Portable).
 
-## Seguridad, Emparejamiento y Compatibilidad (`v3.5.0`)
+## Seguridad, Emparejamiento y Compatibilidad (`v4.0.0`)
 
 - **Emparejamiento 6 Dígitos y Túnel TLS 1.3 (`TCP 3243`)**: `PairingService` y `TlsTunnelService` generan códigos de un solo uso (TTL 5 min, bloqueo tras 5 fallos), anuncian huella SHA-256 y acotan puertos `3240, 3241, 3243` mediante `BindAddress`.
 - **Sincronización tras Suspensión, `[Rev:XXXX]` y Aislamiento WTS**: Re-sincroniza periféricos al reanudar Windows, muestra columna `Rev` en la UI y respeta el aislamiento de sesión WTS.
 - **Lista Blanca de IPs**: Cuando está activa, `DiscoveryResponderService` valida la IP cliente también en las consultas de inventario por TCP `3241`.
 - **API de Control Linux/macOS y MCP (`usbanywhere-ctl`, `usbanywhere-mcp.py`)**: Incluye `pair --json`, `tls-tunnel`, `allowed_ips`, `control_token` HMAC, guardia loopback para `PAIR_CREATE` y avisos `uas`.
 
-## Mantenimiento del Servidor Linux (`v3.5.8`)
+## Mantenimiento del Servidor Linux (`v4.0.0`)
 
 - **Actualizar en un comando**: `sudo usbanywhere-ctl update` busca en GitHub una versión más nueva del servidor, verifica el script de instalación y lo aplica tras confirmar `[y/N]` (`--check` solo informa; `--force` reinstala servicios y reglas).
 - **Arch / Manjaro**: El instalador ya no hace actualizaciones parciales (`pacman -Sy`); usa una actualización completa (`pacman -Syu`) para evitar romper librerías del sistema.
@@ -111,3 +111,12 @@ Para oficinas o laboratorios compartidos (por ejemplo, dongles USB de licencia u
 - **Modo estricto solo compartidos**: activa **Exponer solo dispositivos compartidos explícitamente** en **Ajustes** del servidor Windows, o ejecuta `usbanywhere-ctl policy only-shared on` en Linux (`off` para reactivar el enlace bajo demanda). Los clientes solo verán los dispositivos compartidos manualmente y se bloqueará el `BIND` bajo demanda sobre el resto de puertos.
 - **Alias compartidos en el servidor**: haz clic derecho en un dispositivo del servidor Windows → **Establecer alias...**, o ejecuta `usbanywhere-ctl policy nickname <vid:pid:serial|bus:busid|vid:pid> "<Etiqueta>"` en Linux (`--clear` para eliminar). Se indexan por `VID:PID:Serial` cuando el dispositivo tiene serie USB real (con fallback a `bus:<busid>` / `VID:PID`) y se envían automáticamente a todos los clientes.
 - **Visibilidad de ocupación y Solicitar liberación**: los dispositivos usados por otro puesto muestran el nombre del equipo y el tiempo de sesión. Los clientes pueden enviar un aviso de **Solicitar liberación** para que el usuario activo pueda desconectar y ceder el dispositivo en un clic.
+
+## 📸 Capturas Reales (v4.0.0)
+
+| Servidor Windows (Oscuro) | Servidor Windows (Claro) |
+|---|---|
+| ![USBAnywhere Server v4.0.0 Dark](assets/captures/capture_01_server_dark.png) | ![USBAnywhere Server v4.0.0 Light](assets/captures/capture_02_server_light.png) |
+
+> **Novedades clave en v4.0.0**: Controladores nativos VBoxUSB 7.2.24, túnel TLS con lista blanca de IPs, generación resiliente de certificados SAN (#20), binario universal para macOS, 15 idiomas y diagnóstico en 1 clic sin fugas.
+
