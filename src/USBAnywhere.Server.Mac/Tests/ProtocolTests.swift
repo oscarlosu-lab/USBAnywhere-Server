@@ -172,6 +172,17 @@ final class ProtocolTests: XCTestCase {
             "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef  USBAnywhere-Server-macOS.dmg\n"
         )
         XCTAssertEqual(sums["USBAnywhere-Server-macOS.dmg"]?.count, 64)
+
+        let now = Date(timeIntervalSince1970: 1_798_718_400)
+        let snooze = now.addingTimeInterval(MacUpdateChecker.postponeDurationSeconds)
+        XCTAssertFalse(MacUpdateChecker.shouldPrompt(currentVersion: "4.0.0", latestVersion: "4.1.0", autoCheckEnabled: true, skippedVersion: "", snoozeUntilUtc: snooze, nowUtc: now.addingTimeInterval(23 * 3600), isManualCheck: false))
+        XCTAssertTrue(MacUpdateChecker.shouldPrompt(currentVersion: "4.0.0", latestVersion: "4.1.0", autoCheckEnabled: true, skippedVersion: "", snoozeUntilUtc: snooze, nowUtc: now.addingTimeInterval(24 * 3600), isManualCheck: false))
+        XCTAssertFalse(MacUpdateChecker.shouldPrompt(currentVersion: "4.0.0", latestVersion: "v4.1.0", autoCheckEnabled: true, skippedVersion: "4.1.0", snoozeUntilUtc: nil, nowUtc: now, isManualCheck: false))
+        XCTAssertTrue(MacUpdateChecker.shouldPrompt(currentVersion: "4.0.0", latestVersion: "v4.2.0", autoCheckEnabled: true, skippedVersion: "4.1.0", snoozeUntilUtc: nil, nowUtc: now, isManualCheck: false))
+        XCTAssertTrue(MacUpdateChecker.shouldPrompt(currentVersion: "4.0.0", latestVersion: "v4.1.0", autoCheckEnabled: false, skippedVersion: "4.1.0", snoozeUntilUtc: snooze, nowUtc: now, isManualCheck: true))
+        XCTAssertTrue(MacUpdateChecker.shouldRunAutomaticCheck(autoCheckEnabled: true, lastCheckUtc: now.addingTimeInterval(3600), nowUtc: now))
+        XCTAssertTrue(MacUpdateChecker.isTrustedUrl(URL(string: "https://github.com/oscarlosu-lab/USBAnywhere-Server/releases/download/v4.1.0/SHA256SUMS.txt")!))
+        XCTAssertFalse(MacUpdateChecker.isTrustedUrl(URL(string: "https://evil.example.com/SHA256SUMS.txt")!))
     }
 
     func testVirtualMacMicDescriptorAndRingBuffer() {

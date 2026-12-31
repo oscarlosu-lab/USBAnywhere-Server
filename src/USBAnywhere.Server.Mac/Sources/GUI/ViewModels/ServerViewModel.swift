@@ -28,6 +28,12 @@ public final class ServerViewModel: ObservableObject {
             UserDefaults.standard.set(showNotifications, forKey: "ShowNotifications")
         }
     }
+    @Published public var autoCheckUpdates: Bool {
+        didSet {
+            UserDefaults.standard.set(autoCheckUpdates, forKey: "AutoCheckUpdates")
+        }
+    }
+    @Published public var pendingUpdate: MacUpdateRelease? = nil
     @Published public var currentLanguage: String {
         didSet {
             UserDefaults.standard.set(currentLanguage, forKey: "AppLanguage")
@@ -45,10 +51,16 @@ public final class ServerViewModel: ObservableObject {
         } else {
             self.showNotifications = UserDefaults.standard.bool(forKey: "ShowNotifications")
         }
+        if UserDefaults.standard.object(forKey: "AutoCheckUpdates") == nil {
+            self.autoCheckUpdates = true
+        } else {
+            self.autoCheckUpdates = UserDefaults.standard.bool(forKey: "AutoCheckUpdates")
+        }
         detectPrimaryIP()
         refreshDevices()
         startDiscoveryServices()
         startBackgroundMonitoring()
+        checkUpdatesIfNeeded(isManual: false)
     }
 
     public var isRightToLeft: Bool {
@@ -65,6 +77,73 @@ public final class ServerViewModel: ObservableObject {
 
     public func toggleLanguage() {
         currentLanguage = MacAppLocalization.toggleLanguage(current: currentLanguage)
+    }
+
+    public func checkUpdatesIfNeeded(isManual: Bool) {
+        let now = Date()
+        let lastCheck = UserDefaults.standard.object(forKey: "LastUpdateCheckUtc") as? Date
+        if !isManual && !MacUpdateChecker.shouldRunAutomaticCheck(
+            autoCheckEnabled: autoCheckUpdates,
+            lastCheckUtc: lastCheck,
+            nowUtc: now
+        ) {
+            return
+        }
+
+        let currentVersion = MacUpdateChecker.currentAppVersion()
+        MacUpdateChecker.fetchLatestRelease(currentVersion: currentVersion) { [weak self] release in
+            DispatchQueue.main.async {
+                guard let self, let release else { return }
+                UserDefaults.standard.set(now, forKey: "LastUpdateCheckUtc")
+                let skipped = UserDefaults.standard.string(forKey: "SkippedUpdateVersion") ?? ""
+                let snoozeUntil = UserDefaults.standard.object(forKey: "UpdateSnoozeUntilUtc") as? Date
+                guard MacUpdateChecker.shouldPrompt(
+                    currentVersion: release.currentVersion,
+                    latestVersion: release.latestVersion,
+                    autoCheckEnabled: self.autoCheckUpdates,
+                    skippedVersion: skipped,
+                    snoozeUntilUtc: snoozeUntil,
+                    nowUtc: Date(),
+                    isManualCheck: isManual
+                ) else { return }
+
+                self.pendingUpdate = release
+                self.appendLog("⬆️ New version v\(release.latestVersion) available")
+            }
+        }
+    }
+
+    public func acceptPendingUpdate() {
+        guard let release = pendingUpdate else { return }
+        UserDefaults.standard.removeObject(forKey: "UpdateSnoozeUntilUtc")
+        UserDefaults.standard.set("", forKey: "SkippedUpdateVersion")
+        MacUpdateChecker.downloadAndVerify(release: release) { [weak self] result in
+            DispatchQueue.main.async {
+                switch result {
+                case .success(let localUrl):
+                    #if os(macOS)
+                    NSWorkspace.shared.open(localUrl)
+                    #endif
+                    self?.pendingUpdate = nil
+                case .failure(let err):
+                    self?.appendLog("❌ Update verification failed: \(err.localizedDescription)")
+                }
+            }
+        }
+    }
+
+    public func postponePendingUpdate() {
+        let snooze = Date().addingTimeInterval(MacUpdateChecker.postponeDurationSeconds)
+        UserDefaults.standard.set(snooze, forKey: "UpdateSnoozeUntilUtc")
+        pendingUpdate = nil
+    }
+
+    public func skipPendingUpdate() {
+        if let release = pendingUpdate {
+            UserDefaults.standard.set(MacUpdateChecker.normalizeVersion(release.latestVersion), forKey: "SkippedUpdateVersion")
+            UserDefaults.standard.removeObject(forKey: "UpdateSnoozeUntilUtc")
+        }
+        pendingUpdate = nil
     }
 
     public func startServer(port: UInt16 = 3240) {

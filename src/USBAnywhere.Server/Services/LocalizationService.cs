@@ -130,6 +130,11 @@ public partial class LocalizationService
                 ["update_available_title"] = "Actualización Disponible",
                 ["update_available_prompt"] = "Nueva versión disponible: v{0}\n\n{1}\n\n¿Desea descargar e instalar la actualización ahora?",
                 ["update_downloading_status"] = "Descargando actualización...",
+                ["update_banner_title"] = "Nueva versión disponible: v{0}",
+                ["update_btn_now"] = "Actualizar ahora",
+                ["update_btn_postpone"] = "Posponer",
+                ["update_btn_skip"] = "No actualizar",
+                ["chk_auto_check_updates"] = "Comprobar actualizaciones al iniciar",
                 ["update_checking_status"] = "Buscando actualizaciones...",
                 ["update_error_status"] = "Error: {0}",
 
@@ -360,6 +365,11 @@ public partial class LocalizationService
                 ["update_available_title"] = "Update Available",
                 ["update_available_prompt"] = "New version available: v{0}\n\n{1}\n\nDo you want to download and install the update now?",
                 ["update_downloading_status"] = "Downloading update...",
+                ["update_banner_title"] = "New version available: v{0}",
+                ["update_btn_now"] = "Update now",
+                ["update_btn_postpone"] = "Remind later",
+                ["update_btn_skip"] = "Skip this version",
+                ["chk_auto_check_updates"] = "Check for updates on startup",
                 ["update_checking_status"] = "Checking for updates...",
                 ["update_error_status"] = "Error: {0}",
 

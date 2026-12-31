@@ -15,6 +15,9 @@ public class AppSettings
     public bool StartMinimized { get; set; } = false;
     public bool ShowNotifications { get; set; } = true;
     public bool CheckForUpdates { get; set; } = true;
+    public string SkippedUpdateVersion { get; set; } = "";
+    public DateTime? UpdateSnoozeUntilUtc { get; set; }
+    public DateTime? LastUpdateCheckUtc { get; set; }
     public string Theme { get; set; } = "dark";
     public string Language { get; set; } = "";
 

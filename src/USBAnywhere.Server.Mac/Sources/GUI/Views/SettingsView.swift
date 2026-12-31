@@ -162,6 +162,23 @@ public struct SettingsView: View {
 
                         Divider().background(Color.white.opacity(0.1))
 
+                        Toggle(isOn: $vm.autoCheckUpdates) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(vm.t("chk_auto_check_updates"))
+                                    .font(.system(size: 13, weight: .medium))
+                                    .foregroundColor(.white)
+                            }
+                        }
+                        .toggleStyle(.switch)
+                        .tint(neonGreen)
+
+                        Button(vm.t("update_btn_now")) {
+                            vm.checkUpdatesIfNeeded(isManual: true)
+                        }
+                        .buttonStyle(.bordered)
+
+                        Divider().background(Color.white.opacity(0.1))
+
                         Toggle(isOn: Binding(
                             get: { isLoginItemInstalled },
                             set: { enabled in

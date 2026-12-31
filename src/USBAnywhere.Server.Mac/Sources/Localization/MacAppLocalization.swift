@@ -110,6 +110,11 @@ public enum MacAppLocalization {
 
     private static let translations: [String: [String: String]] = [
         "en": [
+            "update_banner_title": "New version v{0} available",
+            "update_btn_now": "Update now",
+            "update_btn_postpone": "Later (24h)",
+            "update_btn_skip": "Skip",
+            "chk_auto_check_updates": "Check for updates automatically",
             "app_title": "USBAnywhere Server",
             "running_on_port": "Running on port",
             "server_stopped": "Server Stopped",
@@ -156,6 +161,11 @@ public enum MacAppLocalization {
             "no_devices_found": "No USB devices detected"
         ],
         "es": [
+            "update_banner_title": "Nueva versión v{0} disponible",
+            "update_btn_now": "Actualizar ahora",
+            "update_btn_postpone": "Posponer (24 h)",
+            "update_btn_skip": "Omitir",
+            "chk_auto_check_updates": "Buscar actualizaciones automáticamente",
             "app_title": "USBAnywhere Server",
             "running_on_port": "Activo en puerto",
             "server_stopped": "Servidor Detenido",
@@ -202,6 +212,11 @@ public enum MacAppLocalization {
             "no_devices_found": "No se detectaron dispositivos USB"
         ],
         "zh-CN": [
+            "update_banner_title": "发现新版本 v{0}",
+            "update_btn_now": "立即更新",
+            "update_btn_postpone": "稍后 (24h)",
+            "update_btn_skip": "跳过",
+            "chk_auto_check_updates": "自动检查更新",
             "app_title": "USBAnywhere Server",
             "running_on_port": "运行端口",
             "server_stopped": "服务已停止",
@@ -248,6 +263,11 @@ public enum MacAppLocalization {
             "no_devices_found": "未检测到 USB 设备"
         ],
         "ja": [
+            "update_banner_title": "新しいバージョン v{0} が利用可能",
+            "update_btn_now": "今すぐ更新",
+            "update_btn_postpone": "あとで (24h)",
+            "update_btn_skip": "スキップ",
+            "chk_auto_check_updates": "自動的に更新を確認",
             "app_title": "USBAnywhere Server",
             "running_on_port": "稼働中ポート",
             "server_stopped": "サーバー停止中",
@@ -294,6 +314,11 @@ public enum MacAppLocalization {
             "no_devices_found": "USB デバイスが見つかりません"
         ],
         "ko": [
+            "update_banner_title": "새 버전 v{0} 사용 가능",
+            "update_btn_now": "지금 업데이트",
+            "update_btn_postpone": "나중에 (24h)",
+            "update_btn_skip": "건너뛰기",
+            "chk_auto_check_updates": "자동으로 업데이트 확인",
             "app_title": "USBAnywhere Server",
             "running_on_port": "실행 중인 포트",
             "server_stopped": "서버 중지됨",
@@ -340,6 +365,11 @@ public enum MacAppLocalization {
             "no_devices_found": "USB 장치가 감지되지 않았습니다"
         ],
         "de": [
+            "update_banner_title": "Neue Version v{0} verfügbar",
+            "update_btn_now": "Jetzt aktualisieren",
+            "update_btn_postpone": "Später (24h)",
+            "update_btn_skip": "Überspringen",
+            "chk_auto_check_updates": "Automatisch nach Updates suchen",
             "app_title": "USBAnywhere Server",
             "running_on_port": "Aktiv auf Port",
             "server_stopped": "Server gestoppt",
@@ -386,6 +416,11 @@ public enum MacAppLocalization {
             "no_devices_found": "Keine USB-Geräte erkannt"
         ],
         "fr": [
+            "update_banner_title": "Nouvelle version v{0} disponible",
+            "update_btn_now": "Mettre à jour",
+            "update_btn_postpone": "Plus tard (24h)",
+            "update_btn_skip": "Ignorer",
+            "chk_auto_check_updates": "Rechercher les mises à jour automatiquement",
             "app_title": "USBAnywhere Server",
             "running_on_port": "Actif sur le port",
             "server_stopped": "Serveur arrêté",
@@ -432,6 +467,11 @@ public enum MacAppLocalization {
             "no_devices_found": "Aucun périphérique USB détecté"
         ],
         "pt": [
+            "update_banner_title": "Nova versão v{0} disponível",
+            "update_btn_now": "Atualizar agora",
+            "update_btn_postpone": "Depois (24h)",
+            "update_btn_skip": "Ignorar",
+            "chk_auto_check_updates": "Verificar atualizações automaticamente",
             "app_title": "USBAnywhere Server",
             "running_on_port": "Ativo na porta",
             "server_stopped": "Servidor Parado",
@@ -478,6 +518,11 @@ public enum MacAppLocalization {
             "no_devices_found": "Nenhum dispositivo USB detectado"
         ],
         "hi": [
+            "update_banner_title": "नया संस्करण v{0} उपलब्ध है",
+            "update_btn_now": "अभी अपडेट करें",
+            "update_btn_postpone": "बाद में (24h)",
+            "update_btn_skip": "छोड़ें",
+            "chk_auto_check_updates": "स्वतः अपडेट जांचें",
             "app_title": "USBAnywhere Server",
             "running_on_port": "पोर्ट पर सक्रिय",
             "server_stopped": "सर्वर रुका हुआ",
@@ -524,6 +569,11 @@ public enum MacAppLocalization {
             "no_devices_found": "कोई USB डिवाइस नहीं मिला"
         ],
         "ar": [
+            "update_banner_title": "يتوفر الإصدار الجديد v{0}",
+            "update_btn_now": "التحديث الآن",
+            "update_btn_postpone": "لاحقًا (24س)",
+            "update_btn_skip": "تخطي",
+            "chk_auto_check_updates": "التحقق من التحديثات تلقائيًا",
             "app_title": "USBAnywhere Server",
             "running_on_port": "يعمل على المنفذ",
             "server_stopped": "الخادم متوقف",
@@ -570,6 +620,11 @@ public enum MacAppLocalization {
             "no_devices_found": "لم يتم العثور على أجهزة USB"
         ],
         "ru": [
+            "update_banner_title": "Доступна новая версия v{0}",
+            "update_btn_now": "Обновить сейчас",
+            "update_btn_postpone": "Позже (24ч)",
+            "update_btn_skip": "Пропустить",
+            "chk_auto_check_updates": "Автоматически проверять обновления",
             "app_title": "USBAnywhere Server",
             "running_on_port": "Активен на порту",
             "server_stopped": "Сервер остановлен",
@@ -616,6 +671,11 @@ public enum MacAppLocalization {
             "no_devices_found": "USB-устройства не обнаружены"
         ],
         "it": [
+            "update_banner_title": "Nuova versione v{0} disponibile",
+            "update_btn_now": "Aggiorna ora",
+            "update_btn_postpone": "Più tardi (24h)",
+            "update_btn_skip": "Salta",
+            "chk_auto_check_updates": "Controlla automaticamente gli aggiornamenti",
             "app_title": "USBAnywhere Server",
             "running_on_port": "Attivo sulla porta",
             "server_stopped": "Server Fermo",
@@ -662,6 +722,11 @@ public enum MacAppLocalization {
             "no_devices_found": "Nessun dispositivo USB rilevato"
         ],
         "id": [
+            "update_banner_title": "Versi baru v{0} tersedia",
+            "update_btn_now": "Perbarui sekarang",
+            "update_btn_postpone": "Nanti (24j)",
+            "update_btn_skip": "Lewati",
+            "chk_auto_check_updates": "Periksa pembaruan secara otomatis",
             "app_title": "USBAnywhere Server",
             "running_on_port": "Berjalan di port",
             "server_stopped": "Server Berhenti",
@@ -708,6 +773,11 @@ public enum MacAppLocalization {
             "no_devices_found": "Tidak ada perangkat USB terdeteksi"
         ],
         "tr": [
+            "update_banner_title": "Yeni sürüm v{0} mevcut",
+            "update_btn_now": "Şimdi güncelle",
+            "update_btn_postpone": "Daha sonra (24s)",
+            "update_btn_skip": "Atla",
+            "chk_auto_check_updates": "Güncellemeleri otomatik kontrol et",
             "app_title": "USBAnywhere Server",
             "running_on_port": "Port üzerinde çalışıyor",
             "server_stopped": "Sunucu Durduruldu",
@@ -754,6 +824,11 @@ public enum MacAppLocalization {
             "no_devices_found": "USB cihazı algılanmadı"
         ],
         "pl": [
+            "update_banner_title": "Dostępna nowa wersja v{0}",
+            "update_btn_now": "Aktualizuj teraz",
+            "update_btn_postpone": "Później (24h)",
+            "update_btn_skip": "Pomiń",
+            "chk_auto_check_updates": "Automatycznie sprawdzaj aktualizacje",
             "app_title": "USBAnywhere Server",
             "running_on_port": "Działa na porcie",
             "server_stopped": "Serwer zatrzymany",
