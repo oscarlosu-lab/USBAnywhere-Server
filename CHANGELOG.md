@@ -1,5 +1,10 @@
 # CHANGELOG - USBAnywhere Server
 
+## [Unreleased]
+
+### Fixed
+- **Linux `usbanywhere-ctl` crash with attached devices**: `attach`, `detach` and `suspend` no longer fail when a device is already attached; the local vhci port and the remote TCP port are now kept separate.
+
 ## [4.0.0] - 2026-12-29
 
 ### Added & Changed

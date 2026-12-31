@@ -398,5 +398,16 @@ class TestControlSuite(unittest.TestCase):
         self.assertIn("--tcp-port 8000", both_dropin)
         self.assertIn("192.0.2.10", both_dropin)
 
+    def test_vhci_port_is_not_replaced_by_remote_tcp_port(self):
+        mod = _load_ctl_module()
+        out = ("Port 02: <Port in Use> at Full Speed(12Mbps)\n"
+               "       unknown vendor : unknown product (3537:1040)\n"
+               "       3-3 -> usbip://10.0.0.5:13240/1-1\n")
+        entry = mod.parse_client_ports(out)[0]
+        self.assertEqual((entry["port"], entry["tcp_port"]), ("2", 13240))
+        self.assertTrue(mod._same_remote(entry, "10.0.0.5", "1-1", 13240))
+        self.assertFalse(mod._same_remote(entry, "10.0.0.5", "1-1", 3240))
+        self.assertTrue(mod._same_remote(entry, "10.0.0.5", "1-1"))
+
 if __name__ == "__main__":
     unittest.main()
