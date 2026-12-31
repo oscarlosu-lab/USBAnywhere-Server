@@ -223,7 +223,7 @@
                                     Click="BtnShareAll_Click" Height="32" Padding="14,0" Margin="0,0,8,0"/>
                             <Button x:Name="btnRefresh" Content="🔄 Refresh" Style="{StaticResource ModernButton}"
                                     Click="BtnRefresh_Click" Height="32" Padding="12,0" Margin="0,0,8,0"/>
-                            <Button x:Name="btnDiagnostics" Content="🩺 Diagnostics" Style="{StaticResource ModernButton}"
+                            <Button x:Name="btnDiagnostics" Content="🔍 Diagnostics" Style="{StaticResource ModernButton}"
                                     Click="BtnDiagnostics_Click" Height="32" Padding="12,0" Margin="0,0,12,0"/>
                             <Button x:Name="btnUninstall" Content="🗑️ Uninstall" Style="{StaticResource DangerOutlineButton}"
                                     Click="BtnUninstall_Click" Height="32" Padding="12,0"/>
