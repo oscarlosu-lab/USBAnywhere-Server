@@ -147,7 +147,15 @@ public partial class MainWindow : Window
 
         await CheckDriverAndRefreshAsync(autoInstallDriver);
 
+        await WarnAboutUsbConflictsAsync();
+
         StartAutoUpdateMonitor();
+    }
+
+    private async Task WarnAboutUsbConflictsAsync()
+    {
+        foreach (string program in await Task.Run(UsbConflictDetector.Detect))
+            AddLocalizedLog("log_usb_conflict", program);
     }
 
     private void StartAutoUpdateMonitor()

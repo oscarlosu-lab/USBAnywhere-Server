@@ -93,6 +93,17 @@ High-speed external SSDs bound to the Linux `uas` (USB Attached SCSI) kernel dri
 
 ---
 
+### 8. A device does not connect while another USB sharing program is running
+
+**Cause**:
+VirtualHere, USB Network Gate, FlexiHub, USB Redirector or `usbipd-win` can keep a device for themselves, even in the background as a Windows service.
+
+**Solutions**:
+1. Check the activity log: USBAnywhere Server and the USBAnywhere client name the program there if they find one running.
+2. Close it, or stop its service in `services.msc`, then unplug and replug the device and share it again.
+
+---
+
 ## Getting Help
 
 - [USBAnywhere Server Issues](https://github.com/oscarlosu-lab/USBAnywhere-Server/issues)

@@ -98,6 +98,7 @@ public partial class LocalizationService
                 // Log Messages
                 ["log_server_started"] = "🌐 USBAnywhere Server v{0} — Servidor USB/IP para Windows",
                 ["log_driver_detected"] = "✅ Driver USB listo",
+                ["log_usb_conflict"] = "⚠️ {0} está abierto en este PC y puede quedarse con los dispositivos USB. Si alguno no conecta, ciérralo y vuelve a intentarlo.",
                 ["log_driver_not_installed"] = "⚠️ Falta el driver USB",
                 ["log_driver_installing"] = "📦 Instalando el driver USB...",
                 ["log_driver_installed_ok"] = "✅ Driver USB instalado",
@@ -338,6 +339,7 @@ public partial class LocalizationService
                 // Log Messages
                 ["log_server_started"] = "🌐 USBAnywhere Server v{0} — Windows USB/IP Server",
                 ["log_driver_detected"] = "✅ USB driver ready",
+                ["log_usb_conflict"] = "⚠️ {0} is running on this PC and may hold on to USB devices. If a device does not connect, close it and try again.",
                 ["log_driver_not_installed"] = "⚠️ The USB driver is missing",
                 ["log_driver_installing"] = "📦 Installing the USB driver...",
                 ["log_driver_installed_ok"] = "✅ USB driver installed",

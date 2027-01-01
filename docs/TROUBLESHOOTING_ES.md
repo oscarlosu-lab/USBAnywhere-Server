@@ -93,6 +93,17 @@ Unidades SSD externas asociadas en Linux al driver `uas` (USB Attached SCSI) fal
 
 ---
 
+### 8. Un dispositivo no conecta mientras otro programa comparte USB
+
+**Causa**:
+VirtualHere, USB Network Gate, FlexiHub, USB Redirector o `usbipd-win` pueden quedarse con un dispositivo, incluso en segundo plano como servicio de Windows.
+
+**Soluciones**:
+1. Mira el registro de actividad: USBAnywhere Server y el cliente USBAnywhere indican ahí el programa si lo encuentran abierto.
+2. Ciérralo, o detén su servicio en `services.msc`; después desenchufa y vuelve a enchufar el dispositivo y compártelo de nuevo.
+
+---
+
 ## Soporte y Comunidad
 
 - [Incidencias en GitHub (Issues)](https://github.com/oscarlosu-lab/USBAnywhere-Server/issues)
