@@ -102,6 +102,8 @@ Type: files; Name: "{app}\settings.json"
 Type: filesandordirs; Name: "{userappdata}\USBAnywhere-Server\logs"
 
 [Code]
+{ Only for machine-wide keys: every release has installed there, and any program of the user can write in HKCU,
+  so a folder read from it must not decide which file this elevated setup deletes. }
 procedure CleanupLegacyServerKey(RootKey: Integer);
 var
   LegacyKey, DisplayName, OldDir, OldExe, CurDir: String;
@@ -209,7 +211,6 @@ begin
   begin
     CleanupLegacyServerKey(HKLM64);
     CleanupLegacyServerKey(HKLM32);
-    CleanupLegacyServerKey(HKCU);
     if RegQueryStringValue(HKCU, 'SOFTWARE\Microsoft\Windows\CurrentVersion\Run', '{#MyAppName}', RunVal) then
       RegWriteStringValue(HKCU, 'SOFTWARE\Microsoft\Windows\CurrentVersion\Run', '{#MyAppName}', '"' + ExpandConstant('{app}\{#MyAppExeName}') + '" --minimized');
     if WizardIsTaskSelected('retiresnake') then

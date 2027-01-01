@@ -1,5 +1,10 @@
 # CHANGELOG - USBAnywhere Server
 
+## [Unreleased]
+
+### Fixed
+- **Installer cleanup (Windows)**: removing leftovers of very old versions no longer relies on settings that any program of the user can change, so the installer cannot be led to delete a file from another folder.
+
 ## [4.0.1] - 2027-01-01
 
 ### Added
