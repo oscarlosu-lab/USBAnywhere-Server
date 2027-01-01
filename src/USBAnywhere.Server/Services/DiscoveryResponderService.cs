@@ -24,6 +24,7 @@ public class DiscoveryResponderService : IDisposable
     private const int MaxCommandBytes = 512;
 
     private readonly UsbipdService? _usbipdService;
+    private readonly IRemoteUnbindTarget? _unbindTarget;
     private readonly Action? _onStateChanged;
     private readonly int _port;
     private readonly string? _bindAddressOverride;
@@ -49,9 +50,11 @@ public class DiscoveryResponderService : IDisposable
         string? bindAddress = null,
         PairingService? pairingService = null,
         Func<string?>? tlsFingerprintProvider = null,
-        DeviceOccupancyService? occupancyService = null)
+        DeviceOccupancyService? occupancyService = null,
+        IRemoteUnbindTarget? unbindTarget = null)
     {
         _usbipdService = usbipdService;
+        _unbindTarget = unbindTarget ?? usbipdService;
         _onStateChanged = onStateChanged;
         _port = port;
         _bindAddressOverride = bindAddress;
@@ -446,7 +449,28 @@ public class DiscoveryResponderService : IDisposable
                         return;
                     }
 
-                    bool ok = _usbipdService != null && await _usbipdService.UnbindDeviceAsync(arg);
+                    var holderIp = _unbindTarget?.GetAttachedClientIp(arg);
+                    if (IsHeldByAnotherClient(holderIp, (client.Client.RemoteEndPoint as IPEndPoint)?.Address))
+                    {
+                        await WriteJsonAsync(stream, new
+                        {
+                            status = "DENIED",
+                            busid = arg,
+                            message = "Device is in use by another client"
+                        }, cts.Token);
+                        return;
+                    }
+
+                    // With auto-unbind off the owner wants the device to stay shared, so a client that
+                    // leaves only ends its own session and the next client can use it.
+                    bool ok = _unbindTarget != null;
+                    if (_unbindTarget != null)
+                    {
+                        if (SettingsService.Current.AutoUnbindOnDisconnect)
+                            ok = await _unbindTarget.UnbindDeviceAsync(arg);
+                        else if (holderIp != null)
+                            _unbindTarget.DisconnectClient(arg);
+                    }
                     _onStateChanged?.Invoke();
                     await WriteJsonAsync(stream, new
                     {
@@ -671,6 +695,18 @@ public class DiscoveryResponderService : IDisposable
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// A loopback holder came through a local port forward, which hides its real address: it cannot be told apart.
+    /// </summary>
+    private static bool IsHeldByAnotherClient(string? holderIp, IPAddress? remote)
+    {
+        if (remote == null || !IPAddress.TryParse(holderIp, out var holder))
+            return false;
+        if (holder.IsIPv4MappedToIPv6) holder = holder.MapToIPv4();
+        if (remote.IsIPv4MappedToIPv6) remote = remote.MapToIPv4();
+        return !IPAddress.IsLoopback(holder) && !holder.Equals(remote);
     }
 
     private static async Task WriteJsonAsync(NetworkStream stream, object payload, CancellationToken token)

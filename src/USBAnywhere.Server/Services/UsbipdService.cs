@@ -22,7 +22,7 @@ namespace USBAnywhere.Server.Services;
 /// Pure native C# USB/IP server & SetupAPI enumerator backed by untouched signed VBoxUSB drivers.
 /// Zero usbipd.exe dependency.
 /// </summary>
-public class UsbipdService : IDisposable
+public class UsbipdService : IRemoteUnbindTarget, IDisposable
 {
     private readonly VBoxUsbCaptureManager _captureManager;
     private const ushort CapturedVendorId = 0x80EE;
@@ -441,6 +441,12 @@ public class UsbipdService : IDisposable
         Log($"✅ Device {cleanBusId} is now shared");
         return true;
     }
+
+    public string? GetAttachedClientIp(string busId) =>
+        _attachedClientIps.TryGetValue(busId, out var ip) ? ip : null;
+
+    /// <summary>Ends the client session but keeps the device shared for the next client.</summary>
+    public bool DisconnectClient(string busId) => _tcpServer?.DisconnectBusId(busId) == true;
 
     /// <summary>
     /// Stop sharing a device natively (disconnects any active client and restores host driver).
