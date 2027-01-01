@@ -66,6 +66,59 @@ public class SecurityHelperTests
         Assert.Equal("https://example.com/server.exe", url);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void UpdateService_SelectServerAsset_NeverPicksOtherPlatforms(bool isPortable)
+    {
+        using var doc = JsonDocument.Parse(
+            """
+            [
+              {"name":"USBAnywhere-Server-macOS-App-v9.0.0.zip","browser_download_url":"https://example.com/mac.zip"},
+              {"name":"USBAnywhere-Server-Linux-v9.0.0.zip","browser_download_url":"https://example.com/linux.zip"},
+              {"name":"USBAnywhere-Server_Setup_v9.0.0.exe","browser_download_url":"https://example.com/setup.exe"}
+            ]
+            """);
+
+        var (_, name) = UpdateService.SelectServerAsset(doc.RootElement, isPortable);
+        Assert.Equal("USBAnywhere-Server_Setup_v9.0.0.exe", name);
+    }
+
+    [Fact]
+    public void UpdateService_SelectServerAsset_PortablePicksWindowsServerZip()
+    {
+        using var doc = JsonDocument.Parse(
+            """
+            [
+              {"name":"USBAnywhere-Server-macOS-App-v9.0.0.zip","browser_download_url":"https://example.com/mac.zip"},
+              {"name":"USBAnywhere_v9.0.0_Portable_win-x64.zip","browser_download_url":"https://example.com/all.zip"},
+              {"name":"USBAnywhere-Server-v9.0.0-x64-Portable.zip","browser_download_url":"https://example.com/server.zip"},
+              {"name":"USBAnywhere-Server_Setup_v9.0.0.exe","browser_download_url":"https://example.com/setup.exe"}
+            ]
+            """);
+
+        var (_, name) = UpdateService.SelectServerAsset(doc.RootElement, isPortable: true);
+        Assert.Equal("USBAnywhere-Server-v9.0.0-x64-Portable.zip", name);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void UpdateService_SelectServerAsset_RejectsPackagesOfAnotherProduct(bool isPortable)
+    {
+        using var doc = JsonDocument.Parse(
+            """
+            [
+              {"name":"OtherProduct-Server-v9.0.0-x64-Portable.zip","browser_download_url":"https://example.com/o.zip"},
+              {"name":"OtherProduct-Server_Setup_v9.0.0.exe","browser_download_url":"https://example.com/o.exe"}
+            ]
+            """);
+
+        var (url, name) = UpdateService.SelectServerAsset(doc.RootElement, isPortable);
+        Assert.Null(url);
+        Assert.Null(name);
+    }
+
     [Fact]
     public void ApplyOwnerOnlyAcl_ProtectsFileAndRemovesInheritedRules()
     {

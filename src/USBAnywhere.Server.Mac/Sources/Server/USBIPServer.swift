@@ -99,7 +99,7 @@ public final class USBIPServer {
             }
         )
 
-        emitLog("🌐 USBAnywhere Server (macOS v4.0.0) listening on 0.0.0.0:\(port)")
+        emitLog("🌐 USBAnywhere Server (macOS v4.0.1) listening on 0.0.0.0:\(port)")
         emitLog("⚡ Dynamic Control API & Discovery active on TCP/UDP port 3241")
         
         while isRunning {

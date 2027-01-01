@@ -106,6 +106,12 @@ public class UpdateService
         }
     }
 
+    /// <summary>Only packages of this product built for Windows may ever be offered here.</summary>
+    private static bool IsWindowsPackage(string name) =>
+        name.StartsWith("USBAnywhere", StringComparison.OrdinalIgnoreCase) &&
+        !name.Contains("macOS", StringComparison.OrdinalIgnoreCase) &&
+        !name.Contains("Linux", StringComparison.OrdinalIgnoreCase);
+
     public static (string? url, string? name) SelectServerAsset(JsonElement assetsArray, bool isPortable = false)
     {
         if (assetsArray.ValueKind != JsonValueKind.Array)
@@ -116,7 +122,7 @@ public class UpdateService
         {
             var name = asset.TryGetProperty("name", out var nProp) ? nProp.GetString() : null;
             var url = asset.TryGetProperty("browser_download_url", out var uProp) ? uProp.GetString() : null;
-            if (!string.IsNullOrWhiteSpace(name) && !string.IsNullOrWhiteSpace(url))
+            if (!string.IsNullOrWhiteSpace(name) && !string.IsNullOrWhiteSpace(url) && IsWindowsPackage(name))
             {
                 items.Add((name, url));
             }
@@ -277,7 +283,16 @@ public class UpdateService
 
                 var batchPath = Path.Combine(tempDir, $"usbanywhere_server_upd_{pid}.cmd");
                 var batchContent = $@"@echo off
-timeout /t 2 /nobreak >nul
+chcp 65001 >nul
+set /a tries=0
+:wait
+tasklist /fi ""PID eq {pid}"" /nh | find ""{pid}"" >nul
+if errorlevel 1 goto copy
+set /a tries+=1
+if %tries% geq 60 goto copy
+ping -n 2 127.0.0.1 >nul
+goto wait
+:copy
 xcopy /s /e /y ""{extractDir}\*"" ""{appDir}\"" >nul
 start """" ""{exePath}""
 rd /s /q ""{extractDir}""

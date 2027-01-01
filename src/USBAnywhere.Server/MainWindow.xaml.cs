@@ -919,7 +919,7 @@ public partial class MainWindow : Window
         if (btnDiagnostics != null) btnDiagnostics.IsEnabled = false;
         try
         {
-            string appVersion = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "4.0.0";
+            string appVersion = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "4.0.1";
             var devicesSnapshot = _deviceCollection.ToList();
             string[] recentLogs = txtLog.Text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
             string driverStatus = _driverInstaller.IsReady()
