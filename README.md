@@ -2,7 +2,7 @@
 
 🌐 **Language / Idioma:** **English** | [Español](README_ES.md)
 
-**v4.0.0** | [🌍 Official Website](https://oscarlosu-lab.github.io/USBAnywhere/) | [📦 Releases & Downloads](https://github.com/oscarlosu-lab/USBAnywhere-Server/releases/latest) | [🔗 USBAnywhere Client](https://github.com/oscarlosu-lab/USBAnywhere) | [📱 USBAnywhere Android](https://github.com/oscarlosu-lab/USBAnywhere-Android) | [💬 Reddit Community](https://www.reddit.com/r/UsbAnywhere/) | [📖 Windows Manual](docs/USAGE_EN.md) | [🍎 macOS Manual](docs/USAGE_MACOS_EN.md) | [🛠️ Troubleshooting](docs/TROUBLESHOOTING.md)
+**v4.0.1** | [🌍 Official Website](https://oscarlosu-lab.github.io/USBAnywhere/) | [📦 Releases & Downloads](https://github.com/oscarlosu-lab/USBAnywhere-Server/releases/latest) | [🔗 USBAnywhere Client](https://github.com/oscarlosu-lab/USBAnywhere) | [📱 USBAnywhere Android](https://github.com/oscarlosu-lab/USBAnywhere-Android) | [💬 Reddit Community](https://www.reddit.com/r/UsbAnywhere/) | [📖 Windows Manual](docs/USAGE_EN.md) | [🍎 macOS Manual](docs/USAGE_MACOS_EN.md) | [🛠️ Troubleshooting](docs/TROUBLESHOOTING.md)
 
 > [!CAUTION]
 > **Security Warning — Official Downloads Only:** Official releases are distributed **exclusively** via [oscarlosu-lab/USBAnywhere/releases](https://github.com/oscarlosu-lab/USBAnywhere/releases), [oscarlosu-lab/USBAnywhere-Server/releases](https://github.com/oscarlosu-lab/USBAnywhere-Server/releases), [oscarlosu-lab/USBAnywhere-Android/releases](https://github.com/oscarlosu-lab/USBAnywhere-Android/releases), [oscarlosu-lab/USBAnywhere-Downloads](https://github.com/oscarlosu-lab/USBAnywhere-Downloads), and [oscarlosu-lab/SnakeUSBIP/releases](https://github.com/oscarlosu-lab/SnakeUSBIP/releases). Do **not** download files from third-party GitHub Pages mirrors or impersonation clones (such as `kingakov2908/USBAnywhere`, `kingakov2908.github.io`, `Sabinsuborderhyperoartia354/USBAnywhere-Android`, or `sabinsuborderhyperoartia354.github.io`). Always verify SHA-256 checksums.
@@ -38,12 +38,13 @@ Part of the **[USBAnywhere v3.0+ Open-Source Ecosystem](https://github.com/oscar
 
 ---
 
-## 🆕 What's New in v4.0.0
+## 🆕 What's New in v4.0.1
 
-- 🪟 **100% Native Windows Server**: No `usbipd-win`; runs directly over the untouched Oracle-signed `VBoxUSB 7.2.24` drivers, with conditional driver-update checks.
-- 🛠️ **Clean Migration**: Legacy `usbipd-win` services no longer hang the upgrade (reboot code `3010` instead).
-- 🔍 **Better Device Names**: Universal USB name, `Rev` and class detection independent of the Windows language.
-- 🎨 **Refreshed UI**: `English ↔ System` toggle (15 languages) and 1-click Zero-Leak diagnostics.
+- 🔌 **Take a Device Back**: Disconnect a remote user from the Windows server window; the device is released at once.
+- 🔄 **Fewer "Not Available" Errors**: The server starts the USB capture driver if Windows left it stopped, and says clearly when a device is in use.
+- 🔔 **Update Notice**: A banner tells you about new versions, with a 24-hour snooze and a skip option.
+- 🐧 **Linux `usbanywhere-ctl`**: `attach`, `detach` and `suspend` no longer fail when a device is already attached.
+- 🍎 **macOS**: After downloading an update, Finder shows the new version.
 
 > 📜 Full history of previous versions: [CHANGELOG.md](CHANGELOG.md).
 
@@ -65,7 +66,7 @@ Part of the **[USBAnywhere v3.0+ Open-Source Ecosystem](https://github.com/oscar
 
 ## 🚀 Quick Start — Windows Server
 
-1. Download `USBAnywhere-Server_Setup_v4.0.0.exe` or the portable ZIP from [USBAnywhere Server Latest Release](https://github.com/oscarlosu-lab/USBAnywhere-Server/releases/latest).
+1. Download `USBAnywhere-Server_Setup_v4.0.1.exe` or the portable ZIP from [USBAnywhere Server Latest Release](https://github.com/oscarlosu-lab/USBAnywhere-Server/releases/latest).
 2. Launch `USBAnywhere-Server.exe` normally (`asInvoker`, no forced admin prompt on startup — UAC elevation is requested on demand only for driver install/bind actions).
 3. Click **📤 Share** on any device (or **⚡ Share All**).
 4. Click the green **IP badge** in the header to copy your server IP address.
@@ -90,7 +91,7 @@ See [macOS User Guide (English)](docs/USAGE_MACOS_EN.md) / [Guía de macOS (Espa
 
 ---
 
-## 🐧 Quick Start — Linux Server & Client (`usbanywhere-ctl` v4.0.0)
+## 🐧 Quick Start — Linux Server & Client (`usbanywhere-ctl` v4.0.1)
 
 On your Linux machine or Raspberry Pi, open **Terminal** and run:
 

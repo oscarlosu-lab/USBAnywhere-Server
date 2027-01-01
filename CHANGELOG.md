@@ -1,11 +1,17 @@
 # CHANGELOG - USBAnywhere Server
 
-## [Unreleased]
+## [4.0.1] - 2027-01-01
 
 ### Added
+- **Update notice**: the Windows server shows a banner when a new version is available, with a 24-hour snooze and a skip-version option. Downloads are checked against the published SHA-256 before use.
+- **Take a device back (Windows)**: the owner can disconnect a remote user from the server window. The device is released at once, and that computer cannot take it again for 5 minutes unless someone else uses it first or you stop and share it again.
+- **Other USB sharing programs (Windows)**: the activity log tells you when VirtualHere, USB Network Gate, USB Redirector, FlexiHub or usbipd-win is running. Nothing is closed or blocked.
 - **Move from SnakeUSBIP (Windows)**: the installer offers to uninstall SnakeUSBIP Server and keeps your settings, start-with-Windows choice and firewall access. Silent installations never remove it.
 
 ### Fixed
+- **Devices "not available" after restarting Windows**: if Windows left the USB capture driver stopped, the server now starts it. Before, sharing kept failing until the driver was reinstalled.
+- **Devices stay shared after a client releases them (Windows)**, and the log explains why a device could not be handed to a client.
+- **Linux suspend and resume**: devices attached through a TCP port other than 3240 are restored through that same port.
 - **Linux `usbanywhere-ctl` crash with attached devices**: `attach`, `detach` and `suspend` no longer fail when a device is already attached; the local vhci port and the remote TCP port are now kept separate.
 - **Empty box instead of the diagnostics icon**: the diagnostics and log export buttons on Windows now use an icon that Windows can draw.
 - **Uninstalling the Windows server while it is open**: the uninstaller now closes the server first. Before, it kept running and its program file was left behind.
