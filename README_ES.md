@@ -181,6 +181,7 @@ usbanywhere-ctl logs
 ## 🙏 Créditos
 
 - **[@drowhunter](https://github.com/drowhunter)** — Feedback y pruebas para el arranque `asInvoker` con elevación UAC bajo demanda en Windows.
+- **[@wxz2672554287](https://github.com/wxz2672554287)** — Diagnóstico del fallo de transporte en macOS y aportación del arreglo (`#14`).
 - **[@wzb19880917](https://github.com/wzb19880917)** — Reporte del fallo de arranque en Windows Server que impulsó el endurecimiento de inicialización de certificados TLS y bandeja (`#20`).
 
 ## 📄 Licencia
