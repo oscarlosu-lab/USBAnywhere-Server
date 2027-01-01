@@ -136,6 +136,28 @@ public static class NativeVBoxDriverInstaller
         finally { CloseServiceHandle(scm); }
     }
 
+    /// <summary>
+    /// Starts the installed VBoxUSBMon driver. It is a demand-start service, so Windows leaves it stopped after
+    /// every reboot. Needs administrator rights.
+    /// </summary>
+    public static bool TryStartVBoxUsbMonService()
+    {
+        if (!OperatingSystem.IsWindows()) return false;
+        IntPtr scm = OpenSCManagerW(null, null, SC_MANAGER_CONNECT);
+        if (scm == IntPtr.Zero) return false;
+        try
+        {
+            IntPtr svc = OpenServiceW(scm, VBoxUsbMonServiceName, SERVICE_START);
+            if (svc == IntPtr.Zero) return false;
+            try
+            {
+                return StartServiceW(svc, 0, null) || Marshal.GetLastWin32Error() == ERROR_SERVICE_ALREADY_RUNNING;
+            }
+            finally { CloseServiceHandle(svc); }
+        }
+        finally { CloseServiceHandle(scm); }
+    }
+
     public static bool IsVBoxUsbMonReachable() => VBoxUsbMonClient.TryProbeVersion().Reachable;
 
     public static bool EvaluateNeedsDriverUpdate(

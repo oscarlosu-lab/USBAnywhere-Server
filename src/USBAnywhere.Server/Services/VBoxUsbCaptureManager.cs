@@ -139,8 +139,25 @@ public sealed class VBoxUsbCaptureManager : IDisposable
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             if (_monitor == null)
-                _monitor = VBoxUsbMonClient.Open();
+                _monitor = OpenStartingDriver(VBoxUsbMonClient.Open, NativeVBoxDriverInstaller.TryStartVBoxUsbMonService);
             return _monitor;
+        }
+    }
+
+    /// <summary>
+    /// Opens the capture driver. When its device does not exist yet (the driver is installed but stopped, as after
+    /// a reboot), starts the driver and tries once more.
+    /// </summary>
+    public static T OpenStartingDriver<T>(Func<T> open, Func<bool> startDriver)
+    {
+        const int errorFileNotFound = 2;
+        try
+        {
+            return open();
+        }
+        catch (Win32Exception ex) when (ex.NativeErrorCode == errorFileNotFound && startDriver())
+        {
+            return open();
         }
     }
 
