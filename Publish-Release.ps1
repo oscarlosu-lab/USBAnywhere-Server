@@ -4,6 +4,8 @@
 
 $version = "4.0.1"
 $repoRoot = $PSScriptRoot
+# Keep the local build folder out of the published binary
+$pathMap = "-p:PathMap=$repoRoot=/_"
 $projectPath = Join-Path $repoRoot "src\USBAnywhere.Server"
 $releasePath = Join-Path $repoRoot "release"
 
@@ -29,6 +31,7 @@ dotnet publish "$projectPath\USBAnywhere.Server.csproj" `
     -c Release `
     -r win-x64 `
     --self-contained true `
+    $pathMap `
     -p:PublishSingleFile=true `
     -p:IncludeNativeLibrariesForSelfExtract=true `
     -o "$releasePath\temp_x64\Portable" `
