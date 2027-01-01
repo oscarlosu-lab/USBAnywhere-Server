@@ -22,7 +22,10 @@ public class RemoteUnbindTests
         public string? AttachedIp;
         public List<string> Calls { get; } = new();
 
+        public bool BlockedByOwner;
+
         public string? GetAttachedClientIp(string busId) => AttachedIp;
+        public bool IsBlockedByOwner(string busId, IPAddress? client) => BlockedByOwner;
         public bool DisconnectClient(string busId) { Calls.Add($"disconnect {busId}"); return true; }
         public Task<bool> UnbindDeviceAsync(string busId) { Calls.Add($"unbind {busId}"); return Task.FromResult(true); }
     }
@@ -70,7 +73,21 @@ public class RemoteUnbindTests
         Assert.Empty(usb.Calls);
     }
 
-    private static async Task<(string Status, string Message)> SendUnbindAsync(FakeUsb usb, bool autoUnbind)
+    [Theory]
+    [InlineData("BIND 1-1", true)]
+    [InlineData("BIND 1-1", false)]
+    [InlineData("UNBIND 1-1", true)]
+    [InlineData("UNBIND 1-1", false)]
+    public async Task ClientDisconnectedByTheOwner_CannotTouchTheDevice(string command, bool autoUnbind)
+    {
+        var usb = new FakeUsb { BlockedByOwner = true };
+        var (status, message) = await SendUnbindAsync(usb, autoUnbind, command);
+        Assert.Equal("DENIED", status);
+        Assert.Contains("owner", message);
+        Assert.Empty(usb.Calls);
+    }
+
+    private static async Task<(string Status, string Message)> SendUnbindAsync(FakeUsb usb, bool autoUnbind, string command = "UNBIND 1-1")
     {
         var settings = SettingsService.Current;
         var (prevAuto, prevToken, prevWhitelist) = (settings.AutoUnbindOnDisconnect, settings.ControlToken, settings.WhitelistEnabled);
@@ -91,7 +108,7 @@ public class RemoteUnbindTests
             using var tcp = new TcpClient();
             await tcp.ConnectAsync("127.0.0.1", port);
             using var stream = tcp.GetStream();
-            await stream.WriteAsync(Encoding.UTF8.GetBytes("UNBIND 1-1\n"));
+            await stream.WriteAsync(Encoding.UTF8.GetBytes(command + "\n"));
             var buf = new byte[4096];
             int n = await stream.ReadAsync(buf);
             using var doc = JsonDocument.Parse(Encoding.UTF8.GetString(buf, 0, n));

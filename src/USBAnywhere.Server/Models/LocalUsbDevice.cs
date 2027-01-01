@@ -126,6 +126,8 @@ public class LocalUsbDevice : INotifyPropertyChanged
         _currentLanguage = language;
         OnPropertyChanged(nameof(ShareButtonText));
         OnPropertyChanged(nameof(StopButtonText));
+        OnPropertyChanged(nameof(DisconnectButtonText));
+        OnPropertyChanged(nameof(DisconnectButtonTip));
         OnPropertyChanged(nameof(LocalizedTypeName));
         OnPropertyChanged(nameof(LocalizedStatus));
     }
@@ -224,6 +226,7 @@ public class LocalUsbDevice : INotifyPropertyChanged
             {
                 _status = value;
                 OnPropertyChanged(nameof(LocalizedStatus));
+                OnPropertyChanged(nameof(IsInUse));
                 OnPropertyChanged();
             }
         }
@@ -283,6 +286,9 @@ public class LocalUsbDevice : INotifyPropertyChanged
 
     public string ShareButtonText => s_localization.GetText("btn_share", _currentLanguage);
     public string StopButtonText => s_localization.GetText("btn_stop", _currentLanguage);
+    public string DisconnectButtonText => s_localization.GetText("btn_disconnect_client", _currentLanguage);
+    public string DisconnectButtonTip => s_localization.GetText("tip_disconnect_client", _currentLanguage);
+    public bool IsInUse => _status.StartsWith("Attached", StringComparison.OrdinalIgnoreCase);
 
     public string LocalizedStatus
     {

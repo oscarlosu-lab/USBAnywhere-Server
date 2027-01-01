@@ -7,6 +7,7 @@ using Xunit;
 
 namespace USBAnywhere.Server.Tests;
 
+[Collection("SettingsServiceMutations")]
 public class MultiUserFeaturesTests
 {
     [Fact]

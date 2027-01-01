@@ -382,6 +382,9 @@ public class DiscoveryResponderService : IDisposable
                         return;
                     }
 
+                    if (await DenyIfBlockedByOwnerAsync(client, stream, arg, cts.Token))
+                        return;
+
                     if (SettingsService.Current.OnlyExposeSharedDevices)
                     {
                         bool alreadyExported = false;
@@ -448,6 +451,9 @@ public class DiscoveryResponderService : IDisposable
                         await WriteJsonAsync(stream, new { status = "ERROR", message = "Invalid BusId" }, cts.Token);
                         return;
                     }
+
+                    if (await DenyIfBlockedByOwnerAsync(client, stream, arg, cts.Token))
+                        return;
 
                     var holderIp = _unbindTarget?.GetAttachedClientIp(arg);
                     if (IsHeldByAnotherClient(holderIp, (client.Client.RemoteEndPoint as IPEndPoint)?.Address))
@@ -702,11 +708,23 @@ public class DiscoveryResponderService : IDisposable
     /// </summary>
     private static bool IsHeldByAnotherClient(string? holderIp, IPAddress? remote)
     {
-        if (remote == null || !IPAddress.TryParse(holderIp, out var holder))
+        if (remote == null || OwnerDisconnectRegistry.Normalize(holderIp) is not { } holder)
             return false;
-        if (holder.IsIPv4MappedToIPv6) holder = holder.MapToIPv4();
-        if (remote.IsIPv4MappedToIPv6) remote = remote.MapToIPv4();
-        return !IPAddress.IsLoopback(holder) && !holder.Equals(remote);
+        return !IPAddress.IsLoopback(holder) && !holder.Equals(OwnerDisconnectRegistry.Normalize(remote));
+    }
+
+    private async Task<bool> DenyIfBlockedByOwnerAsync(TcpClient client, NetworkStream stream, string busId, CancellationToken token)
+    {
+        if (_unbindTarget?.IsBlockedByOwner(busId, (client.Client.RemoteEndPoint as IPEndPoint)?.Address) != true)
+            return false;
+        await WriteJsonAsync(stream, new
+        {
+            status = "DENIED",
+            busid = busId,
+            reason = "disconnected_by_owner",
+            message = "The owner of the server disconnected this device"
+        }, token);
+        return true;
     }
 
     private static async Task WriteJsonAsync(NetworkStream stream, object payload, CancellationToken token)

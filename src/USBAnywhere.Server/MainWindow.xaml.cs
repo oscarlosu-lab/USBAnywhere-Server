@@ -606,8 +606,11 @@ public partial class MainWindow : Window
                     _deviceCollection.Add(dev);
                 }
 
-                // Auto-Unbind on client disconnect
+                // Auto-Unbind on client disconnect (not when the owner freed the device for somebody else,
+                // nor when the next client took it after this list was read)
                 if (SettingsService.Current.AutoUnbindOnDisconnect &&
+                    !_usbipdService.WasHandedOver(dev.BusId) &&
+                    _usbipdService.GetAttachedClientIp(dev.BusId) == null &&
                     _previousDeviceStatuses.TryGetValue(dev.BusId, out var prevStatus) &&
                     !_autoUnbindingBusIds.Contains(dev.BusId))
                 {
@@ -1126,7 +1129,7 @@ public partial class MainWindow : Window
             {
                 _releasedByAutoUnbindBusIds.Remove(busId);
                 var dev = _deviceCollection.FirstOrDefault(d => d.BusId == busId);
-                var success = await _usbipdService.BindDeviceAsync(busId);
+                var success = await _usbipdService.ShareByOwnerAsync(busId);
                 if (success && dev != null)
                 {
                     RememberAutoBindDevice(dev.VidPid, add: true);
@@ -1153,7 +1156,7 @@ public partial class MainWindow : Window
             try
             {
                 var dev = _deviceCollection.FirstOrDefault(d => d.BusId == busId);
-                var success = await _usbipdService.UnbindDeviceAsync(busId);
+                var success = await _usbipdService.StopSharingByOwnerAsync(busId);
                 if (success && dev != null)
                 {
                     RememberAutoBindDevice(dev.VidPid, add: false);
@@ -1163,6 +1166,25 @@ public partial class MainWindow : Window
                         NotificationType.Info,
                         _notifyIcon);
                 }
+                await RefreshDeviceListAsync();
+            }
+            finally
+            {
+                btn.IsEnabled = true;
+            }
+        }
+    }
+
+    private async void BtnDisconnectClient_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is System.Windows.Controls.Button btn && btn.Tag is string busId)
+        {
+            btn.IsEnabled = false;
+            try
+            {
+                var dev = _deviceCollection.FirstOrDefault(d => d.BusId == busId);
+                if (_usbipdService.HandOverDevice(busId))
+                    AddLocalizedLog("log_client_disconnected", dev?.DisplayName ?? busId);
                 await RefreshDeviceListAsync();
             }
             finally

@@ -42,6 +42,9 @@ public partial class LocalizationService
                 ["btn_uninstall"] = "🗑️ Desinstalar Driver",
                 ["btn_share"] = "📤 Compartir",
                 ["btn_stop"] = "🚫 Detener",
+                ["btn_disconnect_client"] = "⏏ Desconectar",
+                ["tip_disconnect_client"] = "Desconecta a quien lo está usando. El dispositivo sigue compartido para otro equipo, y el que se desconecta no puede volver durante 5 minutos.",
+                ["log_client_disconnected"] = "⏏ {0} desconectado de su cliente y libre para otro equipo",
                 ["btn_clear"] = "Limpiar",
 
                 // Headers & Columns
@@ -277,6 +280,9 @@ public partial class LocalizationService
                 ["btn_uninstall"] = "🗑️ Uninstall Driver",
                 ["btn_share"] = "📤 Share",
                 ["btn_stop"] = "🚫 Stop",
+                ["btn_disconnect_client"] = "⏏ Disconnect",
+                ["tip_disconnect_client"] = "Disconnects whoever is using it. The device stays shared for another computer, and the one disconnected cannot come back for 5 minutes.",
+                ["log_client_disconnected"] = "⏏ {0} disconnected from its client and free for another computer",
                 ["btn_clear"] = "Clear",
 
                 // Headers & Columns

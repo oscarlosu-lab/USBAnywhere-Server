@@ -30,6 +30,7 @@ public class UsbipdService : IRemoteUnbindTarget, IDisposable
     private readonly SharedDeviceRegistry _shared;
     private readonly ConcurrentDictionary<string, NativeUsbDeviceInfo> _captured = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, UsbHubDeviceDetails> _hubDetails = new(StringComparer.OrdinalIgnoreCase);
+    private readonly OwnerDisconnectRegistry _ownerDisconnects = new();
     private readonly ConcurrentDictionary<string, string> _attachedClientIps = new(StringComparer.OrdinalIgnoreCase);
     private NativeUsbipTcpServer? _tcpServer;
     private Dictionary<string, NativeUsbDeviceInfo> _lastDevices = new(StringComparer.OrdinalIgnoreCase);
@@ -347,8 +348,9 @@ public class UsbipdService : IRemoteUnbindTarget, IDisposable
         return transport;
     }
 
-    private static bool AuthorizeRemoteClient(IPEndPoint? remoteEp, string? busId)
-        => SecurityHelper.IsRemoteClientAllowed(remoteEp);
+    private bool AuthorizeRemoteClient(IPEndPoint? remoteEp, string? busId)
+        => SecurityHelper.IsRemoteClientAllowed(remoteEp) &&
+           (busId == null || !IsBlockedByOwner(busId, remoteEp?.Address));
 
     private void OnAttachmentChanged(string busId, string? clientIp)
     {
@@ -361,6 +363,7 @@ public class UsbipdService : IRemoteUnbindTarget, IDisposable
         else
         {
             _attachedClientIps[busId] = clientIp;
+            _ownerDisconnects.OnAttached(busId, clientIp);
             Log($"🔗 Client {clientIp} attached to {busId}");
         }
     }
@@ -447,6 +450,32 @@ public class UsbipdService : IRemoteUnbindTarget, IDisposable
 
     /// <summary>Ends the client session but keeps the device shared for the next client.</summary>
     public bool DisconnectClient(string busId) => _tcpServer?.DisconnectBusId(busId) == true;
+
+    public bool IsBlockedByOwner(string busId, IPAddress? client) => _ownerDisconnects.IsBlocked(busId, client);
+
+    /// <summary>The owner frees a device that is in use: it stays shared, for somebody else.</summary>
+    public bool HandOverDevice(string busId)
+    {
+        _ownerDisconnects.HandOver(busId, GetAttachedClientIp(busId));
+        return DisconnectClient(busId);
+    }
+
+    /// <summary>The owner freed the device and no client has taken it since: it has to stay shared.</summary>
+    public bool WasHandedOver(string busId) => _ownerDisconnects.WasHandedOver(busId);
+
+    /// <summary>The owner shares a device: nobody stays blocked.</summary>
+    public Task<bool> ShareByOwnerAsync(string busId)
+    {
+        _ownerDisconnects.Clear(busId);
+        return BindDeviceAsync(busId);
+    }
+
+    /// <summary>The owner stops sharing a device: the client using it may not share it again by itself.</summary>
+    public Task<bool> StopSharingByOwnerAsync(string busId)
+    {
+        _ownerDisconnects.StopSharing(busId, GetAttachedClientIp(busId));
+        return UnbindDeviceAsync(busId);
+    }
 
     /// <summary>
     /// Stop sharing a device natively (disconnects any active client and restores host driver).
