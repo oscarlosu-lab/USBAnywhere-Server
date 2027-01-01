@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added
+- **Move from SnakeUSBIP (Windows)**: the installer offers to uninstall SnakeUSBIP Server and keeps your settings, start-with-Windows choice and firewall access. Silent installations never remove it.
+
 ### Fixed
 - **Linux `usbanywhere-ctl` crash with attached devices**: `attach`, `detach` and `suspend` no longer fail when a device is already attached; the local vhci port and the remote TCP port are now kept separate.
 - **Empty box instead of the diagnostics icon**: the diagnostics and log export buttons on Windows now use an icon that Windows can draw.

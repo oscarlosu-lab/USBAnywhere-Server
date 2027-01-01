@@ -39,6 +39,11 @@ public static class SettingsService
             try
             {
                 var path = GetSettingsPath();
+                if (!PathService.IsPortable)
+                {
+                    TryImportLegacySettings(path, PathService.LegacySettingsFilePath);
+                }
+
                 if (File.Exists(path))
                 {
                     var json = File.ReadAllText(path);
@@ -57,6 +62,38 @@ public static class SettingsService
 
             LogService.Info("Using default settings");
             return new AppSettings();
+        }
+    }
+
+    /// <summary>
+    /// Carries over the settings of an installed SnakeUSBIP Server the first time USBAnywhere Server runs.
+    /// Never overwrites settings that already exist and leaves the original file untouched.
+    /// </summary>
+    public static bool TryImportLegacySettings(string path, string legacyPath)
+    {
+        var tempPath = path + ".tmp";
+        try
+        {
+            if (File.Exists(path) || !File.Exists(legacyPath)) return false;
+
+            // A damaged file must not become ours: defaults are safer than half-read settings.
+            var json = File.ReadAllText(legacyPath);
+            if (JsonSerializer.Deserialize<AppSettings>(json) == null) return false;
+
+            var dir = Path.GetDirectoryName(path);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+
+            File.WriteAllText(tempPath, json);
+            SecurityHelper.ApplyOwnerOnlyAcl(tempPath);
+            File.Move(tempPath, path, overwrite: false);
+            LogService.Info("Settings imported from SnakeUSBIP Server");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            LogService.Warn($"Could not import SnakeUSBIP Server settings: {ex.Message}");
+            try { File.Delete(tempPath); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            return false;
         }
     }
 

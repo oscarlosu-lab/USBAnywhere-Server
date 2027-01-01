@@ -65,6 +65,9 @@ public static class FirewallService
         return !string.Equals(LegacyRuleName, RuleName, StringComparison.OrdinalIgnoreCase) && CheckRule(LegacyRuleName);
     }
 
+    /// <summary>True when the rule in use was created by SnakeUSBIP Server, whose uninstaller deletes it.</summary>
+    public static bool IsLegacyRuleConfigured() => CheckRule(LegacyRuleName);
+
     private static bool CheckRule(string ruleName)
     {
         try

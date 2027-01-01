@@ -41,12 +41,19 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 [CustomMessages]
 spanish.StartupTask=Iniciar con Windows
 spanish.AdditionalOptionsGroup=Opciones adicionales:
+spanish.RetireSnakeGroup=Cambio de SnakeUSBIP a USBAnywhere:
+spanish.RetireSnakeTask=Desinstalar SnakeUSBIP Server, que ya no recibe versiones nuevas (tus ajustes se conservan)
+spanish.RetiringSnake=Retirando SnakeUSBIP...
+english.RetireSnakeGroup=Moving from SnakeUSBIP to USBAnywhere:
+english.RetireSnakeTask=Uninstall SnakeUSBIP Server, which gets no new versions (your settings are kept)
+english.RetiringSnake=Removing SnakeUSBIP...
 english.StartupTask=Start with Windows
 english.AdditionalOptionsGroup=Additional options:
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 Name: "startupicon"; Description: "{cm:StartupTask}"; GroupDescription: "{cm:AdditionalOptionsGroup}"; Flags: unchecked
+Name: "retiresnake"; Description: "{cm:RetireSnakeTask}"; GroupDescription: "{cm:RetireSnakeGroup}"; Check: ShouldOfferSnakeRemoval
 
 [Files]
 ; Main application
@@ -68,6 +75,8 @@ Source: "{#SourceDir}\CHANGELOG.md"; DestDir: "{app}"; Flags: ignoreversion
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\{#MyAppExeName}"
 Name: "{group}\{cm:UninstallProgram,{#MyAppName}}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
+; Keep the desktop shortcut for people who had one for SnakeUSBIP (its uninstaller removes the old one)
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: retiresnake and not desktopicon; Check: SnakeHasDesktopIcon
 
 [Registry]
 ; Start with Windows (if selected)
@@ -122,6 +131,76 @@ begin
   end;
 end;
 
+{ SnakeUSBIP continues as USBAnywhere. Finds its uninstaller, whichever registry view it used. }
+function FindSnakeUninstaller(var RootKey: Integer; var Uninstaller: String): Boolean;
+var
+  Roots: array[0..2] of Integer;
+  DisplayName: String;
+  I: Integer;
+begin
+  Result := False;
+  Roots[0] := HKLM64;
+  Roots[1] := HKLM32;
+  Roots[2] := HKCU;
+  for I := 0 to 2 do
+  begin
+    if RegQueryStringValue(Roots[I], 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{B2C3D4E5-F6A7-8901-BCDE-F12345678901}_is1', 'DisplayName', DisplayName) and
+       (Pos('snakeusbip', Lowercase(DisplayName)) = 1) and
+       RegQueryStringValue(Roots[I], 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{B2C3D4E5-F6A7-8901-BCDE-F12345678901}_is1', 'UninstallString', Uninstaller) then
+    begin
+      Uninstaller := RemoveQuotes(Trim(Uninstaller));
+      if FileExists(Uninstaller) then
+      begin
+        RootKey := Roots[I];
+        Result := True;
+        Exit;
+      end;
+    end;
+  end;
+end;
+
+{ Silent installs cannot show the choice, so they never remove another program. }
+function ShouldOfferSnakeRemoval: Boolean;
+var
+  RootKey: Integer;
+  Uninstaller: String;
+begin
+  Result := (not WizardSilent) and FindSnakeUninstaller(RootKey, Uninstaller);
+end;
+
+function SnakeHasDesktopIcon: Boolean;
+begin
+  Result := FileExists(ExpandConstant('{autodesktop}\SnakeUSBIP Server.lnk'));
+end;
+
+{ Runs once USBAnywhere is already in place, so a failed install never leaves the PC without either program. }
+procedure RetireSnakeUSBIP;
+var
+  RootKey, ResultCode, I: Integer;
+  Uninstaller: String;
+begin
+  if not FindSnakeUninstaller(RootKey, Uninstaller) then
+    Exit;
+  WizardForm.StatusLabel.Caption := CustomMessage('RetiringSnake');
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM SnakeUSBIP-Server.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  { Settings, firewall rules and startup choice move over first: the uninstaller deletes the last two. }
+  Exec(ExpandConstant('{app}\{#MyAppExeName}'), '--adopt-snakeusbip', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Log('Adopt SnakeUSBIP Server: ' + IntToStr(ResultCode));
+
+  if not Exec(Uninstaller, '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+  begin
+    Log('SnakeUSBIP uninstaller could not be started: ' + SysErrorMessage(ResultCode));
+    Exit;
+  end;
+  { The uninstaller works from a temporary copy: its registry key goes away when it has finished. }
+  for I := 1 to 120 do
+  begin
+    if not RegKeyExists(RootKey, 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{B2C3D4E5-F6A7-8901-BCDE-F12345678901}_is1') then
+      Break;
+    Sleep(500);
+  end;
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   RunVal: String;
@@ -133,5 +212,7 @@ begin
     CleanupLegacyServerKey(HKCU);
     if RegQueryStringValue(HKCU, 'SOFTWARE\Microsoft\Windows\CurrentVersion\Run', '{#MyAppName}', RunVal) then
       RegWriteStringValue(HKCU, 'SOFTWARE\Microsoft\Windows\CurrentVersion\Run', '{#MyAppName}', '"' + ExpandConstant('{app}\{#MyAppExeName}') + '" --minimized');
+    if WizardIsTaskSelected('retiresnake') then
+      RetireSnakeUSBIP;
   end;
 end;
