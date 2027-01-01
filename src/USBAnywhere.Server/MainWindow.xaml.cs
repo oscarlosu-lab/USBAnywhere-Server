@@ -89,6 +89,7 @@ public partial class MainWindow : Window
 
         _usbipdService.LogMessage += OnLogMessage;
         _driverInstaller.LogMessage += OnLogMessage;
+        _usbipdService.CaptureFailed += OnCaptureFailed;
 
         var interval = Math.Clamp(SettingsService.Current.RefreshIntervalSeconds, 1, 60);
         _refreshTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(interval) };
@@ -1490,6 +1491,31 @@ public partial class MainWindow : Window
 
         RefreshUpdateBannerTexts();
         RenderLogs();
+    }
+
+    private static readonly TimeSpan CaptureFailedToastInterval = TimeSpan.FromMinutes(1);
+    private readonly Dictionary<string, DateTime> _captureFailedToasts = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Tells the owner why a client cannot get a device. Clients retry, so the toast is not repeated each time.</summary>
+    private void OnCaptureFailed(string busId, string deviceName, UsbCaptureFailure failure)
+    {
+        Dispatcher.BeginInvoke(() =>
+        {
+            string name = _deviceCollection.FirstOrDefault(d => d.BusId == busId)?.DisplayName ?? deviceName;
+            string key = failure == UsbCaptureFailure.InUseOnHost ? "log_capture_in_use" : "log_capture_needs_admin";
+
+            string toastKey = $"{busId}|{failure}";
+            if (_captureFailedToasts.TryGetValue(toastKey, out var last) && DateTime.UtcNow - last < CaptureFailedToastInterval)
+                return;
+            _captureFailedToasts[toastKey] = DateTime.UtcNow;
+
+            AddLocalizedLog(key, name, busId);
+            NotificationService.ShowToast(
+                _localization.GetText("title", _currentLanguage),
+                _localization.GetFormattedText(key, _currentLanguage, name, busId),
+                NotificationType.Warning,
+                _notifyIcon);
+        });
     }
 
     private void OnLogMessage(object? sender, string message)

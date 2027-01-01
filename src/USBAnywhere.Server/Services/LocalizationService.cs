@@ -44,6 +44,8 @@ public partial class LocalizationService
                 ["btn_stop"] = "🚫 Detener",
                 ["btn_disconnect_client"] = "⏏ Desconectar",
                 ["tip_disconnect_client"] = "Desconecta a quien lo está usando. El dispositivo sigue compartido para otro equipo, y el que se desconecta no puede volver durante 5 minutos.",
+                ["log_capture_in_use"] = "⚠️ No se puede ceder {0} ({1}): un programa de este PC lo está usando. Ciérralo y vuelve a conectar desde el otro equipo.",
+                ["log_capture_needs_admin"] = "⚠️ No se puede ceder {0} ({1}): abre el servidor como administrador y vuelve a conectar desde el otro equipo.",
                 ["log_client_disconnected"] = "⏏ {0} desconectado de su cliente y libre para otro equipo",
                 ["btn_clear"] = "Limpiar",
 
@@ -282,6 +284,8 @@ public partial class LocalizationService
                 ["btn_stop"] = "🚫 Stop",
                 ["btn_disconnect_client"] = "⏏ Disconnect",
                 ["tip_disconnect_client"] = "Disconnects whoever is using it. The device stays shared for another computer, and the one disconnected cannot come back for 5 minutes.",
+                ["log_capture_in_use"] = "⚠️ Cannot hand over {0} ({1}): a program on this PC is using it. Close it and connect again from the other computer.",
+                ["log_capture_needs_admin"] = "⚠️ Cannot hand over {0} ({1}): open the server as administrator and connect again from the other computer.",
                 ["log_client_disconnected"] = "⏏ {0} disconnected from its client and free for another computer",
                 ["btn_clear"] = "Clear",
 

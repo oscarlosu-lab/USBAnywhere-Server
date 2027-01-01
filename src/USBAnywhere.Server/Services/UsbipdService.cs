@@ -328,6 +328,9 @@ public class UsbipdService : IRemoteUnbindTarget, IDisposable
             .ToList();
     }
 
+    /// <summary>A client asked for a shared device (bus ID, name) that this PC could not hand over.</summary>
+    public event Action<string, string, UsbCaptureFailure>? CaptureFailed;
+
     private async Task<IUsbDeviceTransport?> OpenCapturedTransportAsync(string busId, CancellationToken ct)
     {
         // Enumerate again: the cached list may still show a device that was swapped a moment ago.
@@ -342,7 +345,18 @@ public class UsbipdService : IRemoteUnbindTarget, IDisposable
             if (details != null)
                 _hubDetails[target.InstanceId] = details;
         }
-        var transport = await _captureManager.CaptureAndOpenAsync(target, ct, details).ConfigureAwait(false);
+        IUsbDeviceTransport? transport;
+        try
+        {
+            transport = await _captureManager.CaptureAndOpenAsync(target, ct, details).ConfigureAwait(false);
+        }
+        catch (UsbCaptureException ex)
+        {
+            _captured.TryRemove(busId, out _);
+            Log($"⚠️ {ex.Message}");
+            CaptureFailed?.Invoke(busId, target.FriendlyName, ex.Failure);
+            throw;
+        }
         if (transport == null)
             _captured.TryRemove(busId, out _);
         return transport;
