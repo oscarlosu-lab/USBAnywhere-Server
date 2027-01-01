@@ -353,7 +353,7 @@ public class UsbipdService : IRemoteUnbindTarget, IDisposable
         catch (UsbCaptureException ex)
         {
             _captured.TryRemove(busId, out _);
-            Log($"⚠️ {ex.Message}");
+            LogService.Warn(ex.Message); // the owner reads the translated notice instead
             CaptureFailed?.Invoke(busId, target.FriendlyName, ex.Failure);
             throw;
         }
