@@ -37,6 +37,7 @@ public sealed class VBoxUsbCaptureManager : IDisposable
     private const int PortCycleSettleMs = 100;
     private const int VetoAttempts = 3;
     private const int VetoRetryDelayMs = 500;
+    private const int VetoRetryWindowMs = 3000;
     private const uint SPDRP_LOCATION_INFORMATION = 0x0000000D;
 
     private readonly object _lock = new();
@@ -171,12 +172,14 @@ public sealed class VBoxUsbCaptureManager : IDisposable
 
     /// <summary>
     /// Runs <paramref name="attempt"/> again while Windows vetoes the removal: many programs only hold a device
-    /// open for a moment. Any other result is returned at once.
+    /// open for a moment. Any other result is returned at once, and so is a veto that Windows took longer than
+    /// <paramref name="windowMs"/> to decide: it already waited for the program, and the client is waiting for us.
     /// </summary>
-    public static async Task<int> RetryWhileVetoedAsync(Func<int> attempt, int attempts, int delayMs, CancellationToken ct)
+    public static async Task<int> RetryWhileVetoedAsync(Func<int> attempt, int attempts, int delayMs, CancellationToken ct, int windowMs = VetoRetryWindowMs)
     {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         int result = attempt();
-        for (int i = 1; i < attempts && result == CrRemoveVetoed; i++)
+        for (int i = 1; i < attempts && result == CrRemoveVetoed && clock.ElapsedMilliseconds < windowMs; i++)
         {
             await Task.Delay(delayMs, ct).ConfigureAwait(false);
             result = attempt();

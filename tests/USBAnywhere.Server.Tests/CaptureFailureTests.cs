@@ -29,6 +29,15 @@ public class CaptureFailureTests
         Assert.Equal(expectedCalls, calls);
     }
 
+    [Fact]
+    public async Task Retry_StopsWhenWindowsAlreadyWaited()
+    {
+        int calls = 0;
+        Assert.Equal(Vetoed, await VBoxUsbCaptureManager.RetryWhileVetoedAsync(
+            () => { calls++; Thread.Sleep(40); return Vetoed; }, 3, 1, CancellationToken.None, windowMs: 20));
+        Assert.Equal(1, calls);
+    }
+
     [Theory]
     [InlineData(UsbCaptureFailure.InUseOnHost, 2u)]
     [InlineData(UsbCaptureFailure.NeedsAdministrator, 1u)]
