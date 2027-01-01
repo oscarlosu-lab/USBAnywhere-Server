@@ -5,6 +5,7 @@ using Xunit;
 
 namespace USBAnywhere.Server.Tests;
 
+[Collection("SettingsServiceMutations")]
 public class SettingsServiceTests
 {
     [Fact]
@@ -74,5 +75,36 @@ public class SettingsServiceTests
         var path = PathService.SettingsFilePath;
         Assert.False(string.IsNullOrEmpty(path));
         Assert.DoesNotContain("config.json\\settings.json", path);
+    }
+
+    [Fact]
+    public void SnakeUsbipServerSettings_AreImportedOnce_AndNeverOverwriteOurs()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "ua_srv_import_" + Guid.NewGuid().ToString("N"));
+        var legacy = Path.Combine(root, "old", "settings.json");
+        var own = Path.Combine(root, "new", "data", "settings.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(legacy)!);
+
+        try
+        {
+            Assert.False(SettingsService.TryImportLegacySettings(own, legacy));
+
+            File.WriteAllText(legacy, "{ not json");
+            Assert.False(SettingsService.TryImportLegacySettings(own, legacy));
+            Assert.False(File.Exists(own));
+
+            File.WriteAllText(legacy, "{ \"Theme\": \"light\", \"WhitelistEnabled\": true }");
+            Assert.True(SettingsService.TryImportLegacySettings(own, legacy));
+            Assert.Equal(File.ReadAllText(legacy), File.ReadAllText(own));
+
+            File.WriteAllText(own, "{ \"Theme\": \"dark\" }");
+            Assert.False(SettingsService.TryImportLegacySettings(own, legacy));
+            Assert.Contains("dark", File.ReadAllText(own));
+            Assert.True(File.Exists(legacy));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
     }
 }

@@ -185,6 +185,48 @@ final class ProtocolTests: XCTestCase {
         XCTAssertFalse(MacUpdateChecker.isTrustedUrl(URL(string: "https://evil.example.com/SHA256SUMS.txt")!))
     }
 
+    func testMacUpdateCheckerPrefersMacOsSumsAndAppZip() throws {
+        let genericFirstJson = """
+        {
+          "tag_name": "v4.0.1",
+          "html_url": "https://github.com/oscarlosu-lab/USBAnywhere-Server/releases/tag/v4.0.1",
+          "assets": [
+            { "name": "USBAnywhere-Server-macOS-v4.0.1.zip", "browser_download_url": "https://github.com/oscarlosu-lab/USBAnywhere-Server/releases/download/v4.0.1/USBAnywhere-Server-macOS-v4.0.1.zip" },
+            { "name": "USBAnywhere-Server-macOS-v4.0.1.app.zip", "browser_download_url": "https://github.com/oscarlosu-lab/USBAnywhere-Server/releases/download/v4.0.1/USBAnywhere-Server-macOS-v4.0.1.app.zip" },
+            { "name": "SHA256SUMS.txt", "browser_download_url": "https://github.com/oscarlosu-lab/USBAnywhere-Server/releases/download/v4.0.1/SHA256SUMS.txt" },
+            { "name": "SHA256SUMS-macOS.txt", "browser_download_url": "https://github.com/oscarlosu-lab/USBAnywhere-Server/releases/download/v4.0.1/SHA256SUMS-macOS.txt" }
+          ]
+        }
+        """
+        let genericFirst = try XCTUnwrap(MacUpdateChecker.parseLatestReleaseJson(Data(genericFirstJson.utf8), currentVersion: "4.0.0"))
+        XCTAssertTrue(genericFirst.updateAvailable)
+        XCTAssertEqual(genericFirst.assetName, "USBAnywhere-Server-macOS-v4.0.1.app.zip")
+        XCTAssertEqual(genericFirst.sha256SumsUrl?.lastPathComponent, "SHA256SUMS-macOS.txt")
+
+        let macFirstJson = """
+        {
+          "tag_name": "v4.0.1",
+          "assets": [
+            { "name": "SHA256SUMS-macOS.txt", "browser_download_url": "https://github.com/oscarlosu-lab/USBAnywhere-Server/releases/download/v4.0.1/SHA256SUMS-macOS.txt" },
+            { "name": "SHA256SUMS.txt", "browser_download_url": "https://github.com/oscarlosu-lab/USBAnywhere-Server/releases/download/v4.0.1/SHA256SUMS.txt" }
+          ]
+        }
+        """
+        let macFirst = try XCTUnwrap(MacUpdateChecker.parseLatestReleaseJson(Data(macFirstJson.utf8), currentVersion: "4.0.0"))
+        XCTAssertEqual(macFirst.sha256SumsUrl?.lastPathComponent, "SHA256SUMS-macOS.txt")
+
+        let genericOnlyJson = """
+        {
+          "tag_name": "v4.0.1",
+          "assets": [
+            { "name": "SHA256SUMS.txt", "browser_download_url": "https://github.com/oscarlosu-lab/USBAnywhere-Server/releases/download/v4.0.1/SHA256SUMS.txt" }
+          ]
+        }
+        """
+        let genericOnly = try XCTUnwrap(MacUpdateChecker.parseLatestReleaseJson(Data(genericOnlyJson.utf8), currentVersion: "4.0.0"))
+        XCTAssertEqual(genericOnly.sha256SumsUrl?.lastPathComponent, "SHA256SUMS.txt")
+    }
+
     func testVirtualMacMicDescriptorAndRingBuffer() {
         let mic = VirtualMacMicDevice()
         let dev = mic.buildDeviceDescriptor()

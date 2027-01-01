@@ -1,5 +1,19 @@
 # CHANGELOG - USBAnywhere Server
 
+## [Unreleased]
+
+### Added
+- **Move from SnakeUSBIP (Windows)**: the installer offers to uninstall SnakeUSBIP Server and keeps your settings, start-with-Windows choice and firewall access. Silent installations never remove it.
+
+### Fixed
+- **Linux `usbanywhere-ctl` crash with attached devices**: `attach`, `detach` and `suspend` no longer fail when a device is already attached; the local vhci port and the remote TCP port are now kept separate.
+- **Empty box instead of the diagnostics icon**: the diagnostics and log export buttons on Windows now use an icon that Windows can draw.
+- **Uninstalling the Windows server while it is open**: the uninstaller now closes the server first. Before, it kept running and its program file was left behind.
+- **Updating on macOS**: after the download, Finder now shows the new version. Before, it was unpacked in a hidden temporary folder and the update notice just disappeared.
+- **Clear answer when a USB device is in use (Windows)**: connecting to a device that a program holds open no longer waits for more than a minute; the client says it is in use, in your language.
+- **Portable update in folders with accents (Windows)**: updating the portable server now works when its folder name contains letters such as `ñ` or `á`; before, the old version stayed in place.
+- **Update picks the right file (Windows)**: the Windows server only accepts Windows packages when looking for an update.
+
 ## [4.0.0] - 2026-12-29
 
 ### Added & Changed

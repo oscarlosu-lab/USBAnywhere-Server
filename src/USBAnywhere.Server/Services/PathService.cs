@@ -28,6 +28,11 @@ public static class PathService
     public static string ConfigPath => DataPath;
     public static string SettingsFilePath => Path.Combine(DataPath, "settings.json");
 
+    /// <summary>Settings of an installed SnakeUSBIP Server, the sister brand that now continues as USBAnywhere.</summary>
+    public static string LegacySettingsFilePath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+        "SnakeUSBIP-Server", "data", "settings.json");
+
     static PathService()
     {
         _baseDir = AppDomain.CurrentDomain.BaseDirectory;

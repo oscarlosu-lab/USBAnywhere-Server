@@ -68,7 +68,7 @@
             <Setter Property="AlternatingRowBackground" Value="{DynamicResource DataGridAltBg}"/>
             <Setter Property="GridLinesVisibility" Value="Horizontal"/>
             <Setter Property="HorizontalGridLinesBrush" Value="{DynamicResource BorderColor}"/>
-            <Setter Property="RowHeight" Value="42"/>
+            <Setter Property="MinRowHeight" Value="42"/>
         </Style>
 
         <Style TargetType="DataGridColumnHeader">
@@ -223,7 +223,7 @@
                                     Click="BtnShareAll_Click" Height="32" Padding="14,0" Margin="0,0,8,0"/>
                             <Button x:Name="btnRefresh" Content="🔄 Refresh" Style="{StaticResource ModernButton}"
                                     Click="BtnRefresh_Click" Height="32" Padding="12,0" Margin="0,0,8,0"/>
-                            <Button x:Name="btnDiagnostics" Content="🩺 Diagnostics" Style="{StaticResource ModernButton}"
+                            <Button x:Name="btnDiagnostics" Content="🔍 Diagnostics" Style="{StaticResource ModernButton}"
                                     Click="BtnDiagnostics_Click" Height="32" Padding="12,0" Margin="0,0,12,0"/>
                             <Button x:Name="btnUninstall" Content="🗑️ Uninstall" Style="{StaticResource DangerOutlineButton}"
                                     Click="BtnUninstall_Click" Height="32" Padding="12,0"/>
@@ -273,7 +273,7 @@
                         <DataGridTemplateColumn x:Name="colAction" Header="Action" Width="116">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
-                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                    <StackPanel HorizontalAlignment="Center" Margin="0,3">
                                         <Button Content="{Binding ShareButtonText}"
                                                 Click="BtnBind_Click"
                                                 Tag="{Binding BusId}"
@@ -296,6 +296,22 @@
                                                 Padding="10,4" FontSize="11.5" FontWeight="SemiBold"
                                                 Background="#DC2626" Foreground="White"
                                                 BorderThickness="0" Cursor="Hand">
+                                            <Button.Template>
+                                                <ControlTemplate TargetType="Button">
+                                                    <Border Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                    </Border>
+                                                </ControlTemplate>
+                                            </Button.Template>
+                                        </Button>
+                                        <Button Content="{Binding DisconnectButtonText}"
+                                                Click="BtnDisconnectClient_Click"
+                                                Tag="{Binding BusId}"
+                                                Visibility="{Binding IsInUse, Converter={StaticResource BoolToVis}}"
+                                                Padding="10,4" FontSize="11.5" FontWeight="SemiBold"
+                                                Background="#B45309" Foreground="White"
+                                                BorderThickness="0" Cursor="Hand" Margin="0,3,0,0"
+                                                ToolTip="{Binding DisconnectButtonTip}">
                                             <Button.Template>
                                                 <ControlTemplate TargetType="Button">
                                                     <Border Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">

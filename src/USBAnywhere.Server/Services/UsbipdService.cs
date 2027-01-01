@@ -22,7 +22,7 @@ namespace USBAnywhere.Server.Services;
 /// Pure native C# USB/IP server & SetupAPI enumerator backed by untouched signed VBoxUSB drivers.
 /// Zero usbipd.exe dependency.
 /// </summary>
-public class UsbipdService : IDisposable
+public class UsbipdService : IRemoteUnbindTarget, IDisposable
 {
     private readonly VBoxUsbCaptureManager _captureManager;
     private const ushort CapturedVendorId = 0x80EE;
@@ -30,6 +30,7 @@ public class UsbipdService : IDisposable
     private readonly SharedDeviceRegistry _shared;
     private readonly ConcurrentDictionary<string, NativeUsbDeviceInfo> _captured = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, UsbHubDeviceDetails> _hubDetails = new(StringComparer.OrdinalIgnoreCase);
+    private readonly OwnerDisconnectRegistry _ownerDisconnects = new();
     private readonly ConcurrentDictionary<string, string> _attachedClientIps = new(StringComparer.OrdinalIgnoreCase);
     private NativeUsbipTcpServer? _tcpServer;
     private Dictionary<string, NativeUsbDeviceInfo> _lastDevices = new(StringComparer.OrdinalIgnoreCase);
@@ -327,6 +328,9 @@ public class UsbipdService : IDisposable
             .ToList();
     }
 
+    /// <summary>A client asked for a shared device (bus ID, name) that this PC could not hand over.</summary>
+    public event Action<string, string, UsbCaptureFailure>? CaptureFailed;
+
     private async Task<IUsbDeviceTransport?> OpenCapturedTransportAsync(string busId, CancellationToken ct)
     {
         // Enumerate again: the cached list may still show a device that was swapped a moment ago.
@@ -341,14 +345,26 @@ public class UsbipdService : IDisposable
             if (details != null)
                 _hubDetails[target.InstanceId] = details;
         }
-        var transport = await _captureManager.CaptureAndOpenAsync(target, ct, details).ConfigureAwait(false);
+        IUsbDeviceTransport? transport;
+        try
+        {
+            transport = await _captureManager.CaptureAndOpenAsync(target, ct, details).ConfigureAwait(false);
+        }
+        catch (UsbCaptureException ex)
+        {
+            _captured.TryRemove(busId, out _);
+            LogService.Warn(ex.Message); // the owner reads the translated notice instead
+            CaptureFailed?.Invoke(busId, target.FriendlyName, ex.Failure);
+            throw;
+        }
         if (transport == null)
             _captured.TryRemove(busId, out _);
         return transport;
     }
 
-    private static bool AuthorizeRemoteClient(IPEndPoint? remoteEp, string? busId)
-        => SecurityHelper.IsRemoteClientAllowed(remoteEp);
+    private bool AuthorizeRemoteClient(IPEndPoint? remoteEp, string? busId)
+        => SecurityHelper.IsRemoteClientAllowed(remoteEp) &&
+           (busId == null || !IsBlockedByOwner(busId, remoteEp?.Address));
 
     private void OnAttachmentChanged(string busId, string? clientIp)
     {
@@ -361,6 +377,7 @@ public class UsbipdService : IDisposable
         else
         {
             _attachedClientIps[busId] = clientIp;
+            _ownerDisconnects.OnAttached(busId, clientIp);
             Log($"🔗 Client {clientIp} attached to {busId}");
         }
     }
@@ -440,6 +457,38 @@ public class UsbipdService : IDisposable
         _shared.Add(device.InstanceId);
         Log($"✅ Device {cleanBusId} is now shared");
         return true;
+    }
+
+    public string? GetAttachedClientIp(string busId) =>
+        _attachedClientIps.TryGetValue(busId, out var ip) ? ip : null;
+
+    /// <summary>Ends the client session but keeps the device shared for the next client.</summary>
+    public bool DisconnectClient(string busId) => _tcpServer?.DisconnectBusId(busId) == true;
+
+    public bool IsBlockedByOwner(string busId, IPAddress? client) => _ownerDisconnects.IsBlocked(busId, client);
+
+    /// <summary>The owner frees a device that is in use: it stays shared, for somebody else.</summary>
+    public bool HandOverDevice(string busId)
+    {
+        _ownerDisconnects.HandOver(busId, GetAttachedClientIp(busId));
+        return DisconnectClient(busId);
+    }
+
+    /// <summary>The owner freed the device and no client has taken it since: it has to stay shared.</summary>
+    public bool WasHandedOver(string busId) => _ownerDisconnects.WasHandedOver(busId);
+
+    /// <summary>The owner shares a device: nobody stays blocked.</summary>
+    public Task<bool> ShareByOwnerAsync(string busId)
+    {
+        _ownerDisconnects.Clear(busId);
+        return BindDeviceAsync(busId);
+    }
+
+    /// <summary>The owner stops sharing a device: the client using it may not share it again by itself.</summary>
+    public Task<bool> StopSharingByOwnerAsync(string busId)
+    {
+        _ownerDisconnects.StopSharing(busId, GetAttachedClientIp(busId));
+        return UnbindDeviceAsync(busId);
     }
 
     /// <summary>

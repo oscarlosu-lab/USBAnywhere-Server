@@ -111,13 +111,23 @@ public enum MacUpdateChecker {
                 guard let name = asset["name"] as? String,
                       let urlStr = asset["browser_download_url"] as? String,
                       let url = URL(string: urlStr) else { continue }
-                if name.caseInsensitiveCompare("SHA256SUMS.txt") == .orderedSame {
+                if name.caseInsensitiveCompare("SHA256SUMS-macOS.txt") == .orderedSame {
                     sumsUrl = url
-                } else if downloadUrl == nil &&
-                            (name.lowercased().hasSuffix(".dmg") ||
-                             (name.lowercased().contains("macos") && name.lowercased().hasSuffix(".zip"))) {
-                    assetName = name
-                    downloadUrl = url
+                } else if name.caseInsensitiveCompare("SHA256SUMS.txt") == .orderedSame && sumsUrl == nil {
+                    sumsUrl = url
+                } else {
+                    let lower = name.lowercased()
+                    let isDmg = lower.hasSuffix(".dmg")
+                    let isAppZip = lower.contains("macos") && lower.hasSuffix(".app.zip")
+                    let isMacZip = lower.contains("macos") && lower.hasSuffix(".zip")
+                    if isDmg || isAppZip || isMacZip {
+                        let currentLower = assetName?.lowercased() ?? ""
+                        let currentIsPreferred = currentLower.hasSuffix(".dmg") || currentLower.hasSuffix(".app.zip")
+                        if downloadUrl == nil || ((isDmg || isAppZip) && !currentIsPreferred) {
+                            assetName = name
+                            downloadUrl = url
+                        }
+                    }
                 }
             }
         }

@@ -48,6 +48,51 @@ public static class StartupService
         }
     }
 
+    /// <summary>
+    /// Keeps "start with Windows" for someone coming from SnakeUSBIP Server, in the same form it had:
+    /// a scheduled task stays a scheduled task and a per-user entry stays a per-user entry.
+    /// </summary>
+    public static void AdoptLegacyRegistration()
+    {
+        try
+        {
+            if (IsRegistered()) return;
+
+            if (RunSchtasks($"/query /tn \"{LegacyTaskName}\""))
+            {
+                // Register() falls back to a per-user entry without admin rights: keep the old task until ours exists.
+                if (Register() && RunSchtasks($"/query /tn \"{TaskName}\""))
+                    RunSchtasks($"/delete /tn \"{LegacyTaskName}\" /f");
+                return;
+            }
+
+            using var key = Registry.CurrentUser.OpenSubKey(RegistryKey, true);
+            var exePath = Environment.ProcessPath;
+            if (key?.GetValue(LegacyAppName) == null || string.IsNullOrEmpty(exePath)) return;
+
+            key.SetValue(AppName, $"\"{exePath}\" --minimized");
+            key.DeleteValue(LegacyAppName, false);
+            SettingsService.Current.StartWithWindows = true;
+            SettingsService.Save();
+        }
+        catch (Exception ex)
+        {
+            LogService.Error($"Failed to keep the startup registration: {ex.Message}");
+        }
+    }
+
+    private static bool RunSchtasks(string arguments)
+    {
+        using var proc = Process.Start(new ProcessStartInfo
+        {
+            FileName = SchtasksPath,
+            Arguments = arguments,
+            UseShellExecute = false,
+            CreateNoWindow = true
+        });
+        return proc != null && proc.WaitForExit(5000) && proc.ExitCode == 0;
+    }
+
     public static bool Register()
     {
         try

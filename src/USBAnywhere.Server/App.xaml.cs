@@ -55,6 +55,20 @@ public partial class App : System.Windows.Application
             return;
         }
 
+        // Called by the installer, before it removes SnakeUSBIP Server.
+        if (e.Args.Any(a => a.Equals("--adopt-snakeusbip", StringComparison.OrdinalIgnoreCase)))
+        {
+            LogService.Initialize();
+            bool adopted = true;
+            if (FirewallService.IsLegacyRuleConfigured())
+            {
+                adopted = Task.Run(() => FirewallService.CreateRuleAsync()).GetAwaiter().GetResult();
+            }
+            StartupService.AdoptLegacyRegistration();
+            Environment.Exit(adopted ? 0 : 1);
+            return;
+        }
+
         _singleInstanceMutex = new Mutex(true, SingleInstanceMutexName, out bool createdNew);
         _ownsSingleInstanceMutex = createdNew;
 

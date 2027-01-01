@@ -117,6 +117,27 @@ public class NativeUrbOrderingTests
         await device.Disposed.Task.WaitAsync(TimeSpan.FromSeconds(3));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OwnerDisconnect_HangsUpOnTheClient_WithoutWaitingForWindowsToReleaseTheDevice(bool stopServer)
+    {
+        using var released = new ManualResetEventSlim();
+        var device = new ManualTransport { ReleaseGate = released };
+        await using var session = await Session.OpenAsync(device);
+        await session.Stream.WriteAsync(Submit(1, isIn: true, ep: 1, length: 1));
+        await device.WaitForAsync(1);
+        try
+        {
+            if (stopServer) _ = session.Server.StopAsync();
+            else Assert.True(session.Server.DisconnectBusId("1-2"));
+            await session.WaitForHangUpAsync(TimeSpan.FromSeconds(2));
+            Assert.False(device.Disposed.Task.IsCompleted);
+        }
+        finally { released.Set(); }
+        await device.Disposed.Task.WaitAsync(TimeSpan.FromSeconds(3));
+    }
+
     [Fact]
     public async Task Reply_NeverAnnouncesMoreDataThanItSends()
     {
@@ -192,6 +213,7 @@ public class NativeUrbOrderingTests
     {
         private readonly NativeUsbipTcpServer _server;
         private readonly TcpClient _client;
+        public NativeUsbipTcpServer Server => _server;
         public NetworkStream Stream { get; }
         public int LastInLength { get; private set; }
 
@@ -228,6 +250,16 @@ public class NativeUrbOrderingTests
             return (BinaryPrimitives.ReadUInt32BigEndian(buf.AsSpan(4)), BinaryPrimitives.ReadInt32BigEndian(buf.AsSpan(20)));
         }
 
+        public async Task WaitForHangUpAsync(TimeSpan limit)
+        {
+            using var timeout = new CancellationTokenSource(limit);
+            try
+            {
+                while (await Stream.ReadAsync(new byte[256], timeout.Token) > 0) { }
+            }
+            catch (IOException) { }
+        }
+
         public async ValueTask DisposeAsync()
         {
             _client.Dispose();
@@ -245,6 +277,7 @@ public class NativeUrbOrderingTests
         public bool IgnoreCancellation { get; init; }
         public byte[]? ControlInData { get; init; }
         public bool OverstateLength { get; init; }
+        public ManualResetEventSlim? ReleaseGate { get; init; }
         public IReadOnlyCollection<UsbUrbRequest> Submitted => _submitted;
         public ConcurrentQueue<byte> Aborted { get; } = new();
         public TaskCompletionSource<byte> FirstAbort { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -295,6 +328,10 @@ public class NativeUrbOrderingTests
         public Task<bool> SelectInterfaceAsync(byte interfaceNumber, byte alternateSetting, CancellationToken ct) => Task.FromResult(true);
         public Task<bool> ClearEndpointHaltAsync(byte endpointAddress, CancellationToken ct) => Task.FromResult(true);
         public Task<bool> ResetDeviceAsync(CancellationToken ct) => Task.FromResult(true);
-        public void Dispose() => Disposed.TrySetResult();
+        public void Dispose()
+        {
+            ReleaseGate?.Wait(TimeSpan.FromSeconds(10));
+            Disposed.TrySetResult();
+        }
     }
 }

@@ -89,6 +89,7 @@ public partial class MainWindow : Window
 
         _usbipdService.LogMessage += OnLogMessage;
         _driverInstaller.LogMessage += OnLogMessage;
+        _usbipdService.CaptureFailed += OnCaptureFailed;
 
         var interval = Math.Clamp(SettingsService.Current.RefreshIntervalSeconds, 1, 60);
         _refreshTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(interval) };
@@ -146,7 +147,15 @@ public partial class MainWindow : Window
 
         await CheckDriverAndRefreshAsync(autoInstallDriver);
 
+        await WarnAboutUsbConflictsAsync();
+
         StartAutoUpdateMonitor();
+    }
+
+    private async Task WarnAboutUsbConflictsAsync()
+    {
+        foreach (string program in await Task.Run(UsbConflictDetector.Detect))
+            AddLocalizedLog("log_usb_conflict", program);
     }
 
     private void StartAutoUpdateMonitor()
@@ -606,8 +615,11 @@ public partial class MainWindow : Window
                     _deviceCollection.Add(dev);
                 }
 
-                // Auto-Unbind on client disconnect
+                // Auto-Unbind on client disconnect (not when the owner freed the device for somebody else,
+                // nor when the next client took it after this list was read)
                 if (SettingsService.Current.AutoUnbindOnDisconnect &&
+                    !_usbipdService.WasHandedOver(dev.BusId) &&
+                    _usbipdService.GetAttachedClientIp(dev.BusId) == null &&
                     _previousDeviceStatuses.TryGetValue(dev.BusId, out var prevStatus) &&
                     !_autoUnbindingBusIds.Contains(dev.BusId))
                 {
@@ -907,7 +919,7 @@ public partial class MainWindow : Window
         if (btnDiagnostics != null) btnDiagnostics.IsEnabled = false;
         try
         {
-            string appVersion = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "4.0.0";
+            string appVersion = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "4.0.1";
             var devicesSnapshot = _deviceCollection.ToList();
             string[] recentLogs = txtLog.Text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
             string driverStatus = _driverInstaller.IsReady()
@@ -1126,7 +1138,7 @@ public partial class MainWindow : Window
             {
                 _releasedByAutoUnbindBusIds.Remove(busId);
                 var dev = _deviceCollection.FirstOrDefault(d => d.BusId == busId);
-                var success = await _usbipdService.BindDeviceAsync(busId);
+                var success = await _usbipdService.ShareByOwnerAsync(busId);
                 if (success && dev != null)
                 {
                     RememberAutoBindDevice(dev.VidPid, add: true);
@@ -1153,7 +1165,7 @@ public partial class MainWindow : Window
             try
             {
                 var dev = _deviceCollection.FirstOrDefault(d => d.BusId == busId);
-                var success = await _usbipdService.UnbindDeviceAsync(busId);
+                var success = await _usbipdService.StopSharingByOwnerAsync(busId);
                 if (success && dev != null)
                 {
                     RememberAutoBindDevice(dev.VidPid, add: false);
@@ -1163,6 +1175,25 @@ public partial class MainWindow : Window
                         NotificationType.Info,
                         _notifyIcon);
                 }
+                await RefreshDeviceListAsync();
+            }
+            finally
+            {
+                btn.IsEnabled = true;
+            }
+        }
+    }
+
+    private async void BtnDisconnectClient_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is System.Windows.Controls.Button btn && btn.Tag is string busId)
+        {
+            btn.IsEnabled = false;
+            try
+            {
+                var dev = _deviceCollection.FirstOrDefault(d => d.BusId == busId);
+                if (_usbipdService.HandOverDevice(busId))
+                    AddLocalizedLog("log_client_disconnected", dev?.DisplayName ?? busId);
                 await RefreshDeviceListAsync();
             }
             finally
@@ -1468,6 +1499,31 @@ public partial class MainWindow : Window
 
         RefreshUpdateBannerTexts();
         RenderLogs();
+    }
+
+    private static readonly TimeSpan CaptureFailedToastInterval = TimeSpan.FromMinutes(1);
+    private readonly Dictionary<string, DateTime> _captureFailedToasts = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Tells the owner why a client cannot get a device. Clients retry, so the toast is not repeated each time.</summary>
+    private void OnCaptureFailed(string busId, string deviceName, UsbCaptureFailure failure)
+    {
+        Dispatcher.BeginInvoke(() =>
+        {
+            string name = _deviceCollection.FirstOrDefault(d => d.BusId == busId)?.DisplayName ?? deviceName;
+            string key = failure == UsbCaptureFailure.InUseOnHost ? "log_capture_in_use" : "log_capture_needs_admin";
+
+            string toastKey = $"{busId}|{failure}";
+            if (_captureFailedToasts.TryGetValue(toastKey, out var last) && DateTime.UtcNow - last < CaptureFailedToastInterval)
+                return;
+            _captureFailedToasts[toastKey] = DateTime.UtcNow;
+
+            AddLocalizedLog(key, name, busId);
+            NotificationService.ShowToast(
+                _localization.GetText("title", _currentLanguage),
+                _localization.GetFormattedText(key, _currentLanguage, name, busId),
+                NotificationType.Warning,
+                _notifyIcon);
+        });
     }
 
     private void OnLogMessage(object? sender, string message)

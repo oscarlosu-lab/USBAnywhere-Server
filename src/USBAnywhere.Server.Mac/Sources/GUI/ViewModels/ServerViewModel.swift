@@ -122,7 +122,13 @@ public final class ServerViewModel: ObservableObject {
                 switch result {
                 case .success(let localUrl):
                     #if os(macOS)
-                    NSWorkspace.shared.open(localUrl)
+                    // Opening a zip would unpack it out of sight in the temporary folder, so show it in Finder instead.
+                    if localUrl.pathExtension.lowercased() == "dmg" {
+                        NSWorkspace.shared.open(localUrl)
+                    } else {
+                        NSWorkspace.shared.activateFileViewerSelecting([localUrl])
+                    }
+                    self?.appendLog("⬇️ v\(release.latestVersion) downloaded and verified. Quit this app, open the file shown in Finder and move the new app to Applications.")
                     #endif
                     self?.pendingUpdate = nil
                 case .failure(let err):
@@ -276,7 +282,7 @@ public final class ServerViewModel: ObservableObject {
             do {
                 let url = try DiagnosticsExporter.exportBundle(
                     appName: "USBAnywhere",
-                    version: "4.0.0",
+                    version: "4.0.1",
                     primaryIp: ipSnapshot,
                     serverPort: portSnapshot,
                     isServerActive: activeSnapshot,

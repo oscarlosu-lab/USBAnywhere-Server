@@ -29,6 +29,8 @@ public sealed class NativeUsbipTcpServer : IDisposable
     public const int ExportedDeviceRecordSize = 312;
     public const int CommandHeaderSize = 48;
     public const int StatusOk = 0;
+    private const uint ImportNotAvailable = 1u;
+    private const uint ImportDeviceBusy = 2u;
     public const int ErrConnReset = -104;
     public const int ErrInvalid = -22;
     public const int ErrPipe = -32;
@@ -221,7 +223,7 @@ public sealed class NativeUsbipTcpServer : IDisposable
                     await HandleImportAndUrbLoopAsync(stream, remoteEndPoint, serverCt).ConfigureAwait(false);
                 }
             }
-            catch (Exception ex) when (ex is IOException or SocketException or OperationCanceledException)
+            catch (Exception ex) when (ex is IOException or SocketException or OperationCanceledException or ObjectDisposedException)
             {
                 // Normal client disconnect or shutdown
             }
@@ -300,7 +302,17 @@ public sealed class NativeUsbipTcpServer : IDisposable
         IUsbDeviceTransport? transport = null;
         try
         {
-            transport = await _openTransport(target.BusId, sessionCts.Token).ConfigureAwait(false);
+            try
+            {
+                transport = await _openTransport(target.BusId, sessionCts.Token).ConfigureAwait(false);
+            }
+            catch (UsbCaptureException ex)
+            {
+                // Tell the client the device is busy, not just unavailable, when a program here keeps it open.
+                uint status = ex.Failure == UsbCaptureFailure.InUseOnHost ? ImportDeviceBusy : ImportNotAvailable;
+                await SendImportReplyAsync(stream, status, null, sessionCts.Token).ConfigureAwait(false);
+                return;
+            }
             if (transport == null)
             {
                 await SendImportReplyAsync(stream, status: 1u, null, sessionCts.Token).ConfigureAwait(false);
@@ -363,6 +375,9 @@ public sealed class NativeUsbipTcpServer : IDisposable
     /// </summary>
     private static async Task RunUrbLoopAsync(Stream stream, IUsbDeviceTransport transport, Action<string>? log, CancellationToken serverCt)
     {
+        // Owner disconnect or server stop: hang up now. Releasing the device waits for Windows and can take long,
+        // and the client would keep believing it still owns the device. Registered first so it runs last on cancel.
+        using var hangUp = serverCt.Register(() => { try { stream.Dispose(); } catch { } });
         using var sessionCts = CancellationTokenSource.CreateLinkedTokenSource(serverCt);
         var ct = sessionCts.Token;
         var writeLock = new SemaphoreSlim(1, 1);

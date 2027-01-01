@@ -42,6 +42,11 @@ public partial class LocalizationService
                 ["btn_uninstall"] = "🗑️ Desinstalar Driver",
                 ["btn_share"] = "📤 Compartir",
                 ["btn_stop"] = "🚫 Detener",
+                ["btn_disconnect_client"] = "⏏ Desconectar",
+                ["tip_disconnect_client"] = "Desconecta a quien lo está usando. El dispositivo sigue compartido para otro equipo, y el que se desconecta no puede volver durante 5 minutos.",
+                ["log_capture_in_use"] = "⚠️ No se puede ceder {0} ({1}): un programa de este PC lo está usando. Ciérralo y vuelve a conectar desde el otro equipo.",
+                ["log_capture_needs_admin"] = "⚠️ No se puede ceder {0} ({1}): abre el servidor como administrador y vuelve a conectar desde el otro equipo.",
+                ["log_client_disconnected"] = "⏏ {0} desconectado de su cliente y libre para otro equipo",
                 ["btn_clear"] = "Limpiar",
 
                 // Headers & Columns
@@ -93,6 +98,7 @@ public partial class LocalizationService
                 // Log Messages
                 ["log_server_started"] = "🌐 USBAnywhere Server v{0} — Servidor USB/IP para Windows",
                 ["log_driver_detected"] = "✅ Driver USB listo",
+                ["log_usb_conflict"] = "⚠️ {0} está abierto en este PC y puede quedarse con los dispositivos USB. Si alguno no conecta, ciérralo y vuelve a intentarlo.",
                 ["log_driver_not_installed"] = "⚠️ Falta el driver USB",
                 ["log_driver_installing"] = "📦 Instalando el driver USB...",
                 ["log_driver_installed_ok"] = "✅ Driver USB instalado",
@@ -225,9 +231,9 @@ public partial class LocalizationService
                 ["diag_title"] = "Diagnóstico de USBAnywhere Server",
                 ["diag_server_ip"] = "IP del Servidor: {0}:3240",
                 ["diag_current_log"] = "Log actual: {0}",
-                ["btn_export_log"] = "🩺 Exportar log",
+                ["btn_export_log"] = "🔧 Exportar log",
                 ["tooltip_export_log"] = "Exportar paquete ZIP de diagnóstico detallado para soporte",
-                ["log_diagnostics_exported"] = "🩺 Diagnóstico exportado: {0}",
+                ["log_diagnostics_exported"] = "🔧 Diagnóstico exportado: {0}",
                 ["diag_export_title"] = "Diagnóstico exportado",
                 ["diag_export_prompt"] = "Paquete de diagnóstico guardado en:\n{0}\n\nSe ha abierto la carpeta con el archivo seleccionado para que puedas arrastrarlo a Discord o GitHub.\n\n¿Quieres abrir la página de Issues en GitHub para reportarlo ahora?",
                 ["diag_export_failed"] = "❌ Error al exportar diagnóstico: {0}",
@@ -277,6 +283,11 @@ public partial class LocalizationService
                 ["btn_uninstall"] = "🗑️ Uninstall Driver",
                 ["btn_share"] = "📤 Share",
                 ["btn_stop"] = "🚫 Stop",
+                ["btn_disconnect_client"] = "⏏ Disconnect",
+                ["tip_disconnect_client"] = "Disconnects whoever is using it. The device stays shared for another computer, and the one disconnected cannot come back for 5 minutes.",
+                ["log_capture_in_use"] = "⚠️ Cannot hand over {0} ({1}): a program on this PC is using it. Close it and connect again from the other computer.",
+                ["log_capture_needs_admin"] = "⚠️ Cannot hand over {0} ({1}): open the server as administrator and connect again from the other computer.",
+                ["log_client_disconnected"] = "⏏ {0} disconnected from its client and free for another computer",
                 ["btn_clear"] = "Clear",
 
                 // Headers & Columns
@@ -328,6 +339,7 @@ public partial class LocalizationService
                 // Log Messages
                 ["log_server_started"] = "🌐 USBAnywhere Server v{0} — Windows USB/IP Server",
                 ["log_driver_detected"] = "✅ USB driver ready",
+                ["log_usb_conflict"] = "⚠️ {0} is running on this PC and may hold on to USB devices. If a device does not connect, close it and try again.",
                 ["log_driver_not_installed"] = "⚠️ The USB driver is missing",
                 ["log_driver_installing"] = "📦 Installing the USB driver...",
                 ["log_driver_installed_ok"] = "✅ USB driver installed",
@@ -460,9 +472,9 @@ public partial class LocalizationService
                 ["diag_title"] = "USBAnywhere Server Diagnostics",
                 ["diag_server_ip"] = "Server IP: {0}:3240",
                 ["diag_current_log"] = "Current Log: {0}",
-                ["btn_export_log"] = "🩺 Export Log",
+                ["btn_export_log"] = "🔧 Export Log",
                 ["tooltip_export_log"] = "Export detailed diagnostic ZIP bundle for support",
-                ["log_diagnostics_exported"] = "🩺 Diagnostics exported: {0}",
+                ["log_diagnostics_exported"] = "🔧 Diagnostics exported: {0}",
                 ["diag_export_title"] = "Diagnostics Exported",
                 ["diag_export_prompt"] = "Diagnostic bundle saved to:\n{0}\n\nThe folder has been opened with the ZIP selected so you can drag-and-drop it into Discord or GitHub.\n\nWould you like to open the GitHub Issues page now?",
                 ["diag_export_failed"] = "❌ Failed to export diagnostics: {0}",

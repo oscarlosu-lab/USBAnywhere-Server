@@ -35,6 +35,9 @@ public sealed class VBoxUsbCaptureManager : IDisposable
     private const int CaptureTimeoutMs = 10000;
     private const int ReleaseTimeoutMs = 3000;
     private const int PortCycleSettleMs = 100;
+    private const int VetoAttempts = 3;
+    private const int VetoRetryDelayMs = 500;
+    private const int VetoRetryWindowMs = 3000;
     private const uint SPDRP_LOCATION_INFORMATION = 0x0000000D;
 
     private readonly object _lock = new();
@@ -137,8 +140,25 @@ public sealed class VBoxUsbCaptureManager : IDisposable
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             if (_monitor == null)
-                _monitor = VBoxUsbMonClient.Open();
+                _monitor = OpenStartingDriver(VBoxUsbMonClient.Open, NativeVBoxDriverInstaller.TryStartVBoxUsbMonService);
             return _monitor;
+        }
+    }
+
+    /// <summary>
+    /// Opens the capture driver. When its device does not exist yet (the driver is installed but stopped, as after
+    /// a reboot), starts the driver and tries once more.
+    /// </summary>
+    public static T OpenStartingDriver<T>(Func<T> open, Func<bool> startDriver)
+    {
+        const int errorFileNotFound = 2;
+        try
+        {
+            return open();
+        }
+        catch (Win32Exception ex) when (ex.NativeErrorCode == errorFileNotFound && startDriver())
+        {
+            return open();
         }
     }
 
@@ -150,6 +170,24 @@ public sealed class VBoxUsbCaptureManager : IDisposable
     public static bool ShouldEnableSuperSpeedIdleKeepAlive(uint linuxSpeed, string? controllerInstanceId) =>
         linuxSpeed >= 5u && NativeUsbHubQuery.IsLpmErrataHostController(controllerInstanceId);
 
+    /// <summary>
+    /// Runs <paramref name="attempt"/> again while Windows vetoes the removal: many programs only hold a device
+    /// open for a moment. Any other result is returned at once, and so is a veto that Windows took longer than
+    /// <paramref name="windowMs"/> to decide: it already waited for the program, and the client is waiting for us.
+    /// </summary>
+    public static async Task<int> RetryWhileVetoedAsync(Func<int> attempt, int attempts, int delayMs, CancellationToken ct, int windowMs = VetoRetryWindowMs)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        int result = attempt();
+        for (int i = 1; i < attempts && result == CrRemoveVetoed && clock.ElapsedMilliseconds < windowMs; i++)
+        {
+            await Task.Delay(delayMs, ct).ConfigureAwait(false);
+            result = attempt();
+        }
+        return result;
+    }
+
+    /// <exception cref="UsbCaptureException">The device cannot be taken from this PC for a reason the owner can fix.</exception>
     public async Task<IUsbDeviceTransport?> CaptureAndOpenAsync(
         NativeUsbDeviceInfo device,
         CancellationToken ct,
@@ -160,8 +198,8 @@ public sealed class VBoxUsbCaptureManager : IDisposable
 
         if (!UsbipdService.IsRunningAsAdmin())
         {
-            _log?.Invoke($"Cannot capture {device.BusId}: Administrator privileges are required on Windows to switch USB drivers. Click the USER badge to restart as Administrator.");
-            return null;
+            throw new UsbCaptureException(UsbCaptureFailure.NeedsAdministrator,
+                $"Cannot capture {device.BusId}: Administrator privileges are required on Windows to switch USB drivers. Click the USER badge to restart as Administrator.");
         }
 
         VBoxUsbMonClient mon;
@@ -178,9 +216,18 @@ public sealed class VBoxUsbCaptureManager : IDisposable
         string? hostControllerId = NativeUsbHubQuery.FindHostControllerInstanceId(device.InstanceId);
         bool useSuperSpeedKeepAlive = ShouldEnableSuperSpeedIdleKeepAlive(hubDetails?.LinuxSpeed ?? 0u, hostControllerId);
 
-        if (!BeginDeviceRestart(device.InstanceId, out uint devInst, out string? hubPath, out string? restartErr))
+        uint devInst = 0;
+        string? hubPath = null;
+        string? restartErr = null;
+        int restart = await RetryWhileVetoedAsync(
+            () => BeginDeviceRestart(device.InstanceId, out devInst, out hubPath, out restartErr),
+            VetoAttempts, VetoRetryDelayMs, ct).ConfigureAwait(false);
+        if (restart != CrSuccess)
         {
-            _log?.Invoke($"Cannot capture {device.BusId}: {restartErr}");
+            string reason = $"Cannot capture {device.BusId}: {restartErr}";
+            if (restart == CrRemoveVetoed)
+                throw new UsbCaptureException(UsbCaptureFailure.InUseOnHost, reason);
+            _log?.Invoke(reason);
             return null;
         }
 
@@ -241,7 +288,7 @@ public sealed class VBoxUsbCaptureManager : IDisposable
         }
     }
 
-    private static bool BeginDeviceRestart(string instanceId, out uint devInst, out string? hubPath, out string? error)
+    private static int BeginDeviceRestart(string instanceId, out uint devInst, out string? hubPath, out string? error)
     {
         devInst = 0;
         error = null;
@@ -251,7 +298,7 @@ public sealed class VBoxUsbCaptureManager : IDisposable
         if (cr != CrSuccess)
         {
             error = $"CM_Locate_DevNodeW failed (CR=0x{cr:X}).";
-            return false;
+            return cr;
         }
 
         var vetoBuf = new char[260];
@@ -261,19 +308,18 @@ public sealed class VBoxUsbCaptureManager : IDisposable
             int nul = Array.IndexOf(vetoBuf, '\0');
             string vetoName = new(vetoBuf, 0, nul >= 0 ? nul : vetoBuf.Length);
             error = $"Device is currently in use on the host (veto type {vetoType}: {vetoName}). Close applications using it and retry.";
-            return false;
+            return cr;
         }
         if (cr == CrAccessDenied)
         {
             error = "Administrator privileges are required to capture or release USB devices (CR_ACCESS_DENIED). Restart Server as Administrator.";
-            return false;
+            return cr;
         }
         if (cr != CrSuccess)
         {
             error = $"CM_Query_And_Remove_SubTreeW failed (CR=0x{cr:X}).";
-            return false;
         }
-        return true;
+        return cr;
     }
 
     private void FinishDeviceRestart(uint devInst, string? hubPath, uint portNumber)
@@ -301,7 +347,7 @@ public sealed class VBoxUsbCaptureManager : IDisposable
             : FindInterfaceFor(EnumerateVBoxUsbInterfaces(), device)?.InstanceId;
 
         if (!string.IsNullOrWhiteSpace(instId) &&
-            BeginDeviceRestart(instId, out uint vboxDevInst, out string? vboxHubPath, out _))
+            BeginDeviceRestart(instId, out uint vboxDevInst, out string? vboxHubPath, out _) == CrSuccess)
         {
             try { mon.RemoveFilter(filterId); } catch { }
             finally { FinishDeviceRestart(vboxDevInst, vboxHubPath ?? fallbackHubPath, device.PortNumber); }
