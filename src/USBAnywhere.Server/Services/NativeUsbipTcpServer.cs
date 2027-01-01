@@ -223,7 +223,7 @@ public sealed class NativeUsbipTcpServer : IDisposable
                     await HandleImportAndUrbLoopAsync(stream, remoteEndPoint, serverCt).ConfigureAwait(false);
                 }
             }
-            catch (Exception ex) when (ex is IOException or SocketException or OperationCanceledException)
+            catch (Exception ex) when (ex is IOException or SocketException or OperationCanceledException or ObjectDisposedException)
             {
                 // Normal client disconnect or shutdown
             }
@@ -375,6 +375,9 @@ public sealed class NativeUsbipTcpServer : IDisposable
     /// </summary>
     private static async Task RunUrbLoopAsync(Stream stream, IUsbDeviceTransport transport, Action<string>? log, CancellationToken serverCt)
     {
+        // Owner disconnect or server stop: hang up now. Releasing the device waits for Windows and can take long,
+        // and the client would keep believing it still owns the device. Registered first so it runs last on cancel.
+        using var hangUp = serverCt.Register(() => { try { stream.Dispose(); } catch { } });
         using var sessionCts = CancellationTokenSource.CreateLinkedTokenSource(serverCt);
         var ct = sessionCts.Token;
         var writeLock = new SemaphoreSlim(1, 1);
