@@ -6,7 +6,7 @@
 - **Devices connected through a local tunnel (Linux)**: with addresses such as `127.0.0.1:13240`, `usbanywhere-ctl` sent the list and stop-sharing messages to this computer instead of the remote server. The list could show devices from this computer, and disconnecting or going to sleep could stop sharing one of them.
 - **Installer cleanup (Windows)**: removing leftovers of very old versions no longer relies on settings that any program of the user can change, so the installer cannot be led to delete a file from another folder.
 - **Taking a device back (Linux)**: when the owner stopped sharing a device that a client was using, that client reconnected and took it again at once. Now it stays away until the owner shares the device again or another client uses it.
-- **Two clients and one device (Linux)**: a client could take or release a device that another client was using. The server now answers that it is in use, as the Windows server does. A device can still be taken over when its client stops contacting the server. The Linux client now contacts it every 10 seconds while a device is attached. Android clients do not yet, so this protects them only for the first 30 seconds.
+- **Two clients and one device (Linux)**: a client could take or release a device that another client was using. The server now answers that it is in use, as the Windows server does. A device can still be taken over when its client stops contacting the server. The Linux client now contacts it every 10 seconds while a device is attached, and so does the next Android version; Android 4.0.1 and earlier are protected only for the first 30 seconds.
 
 ## [4.0.1] - 2027-01-01
 
