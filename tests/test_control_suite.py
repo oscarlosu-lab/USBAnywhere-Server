@@ -516,6 +516,31 @@ class TestControlSuite(unittest.TestCase):
             self.assertFalse(mod._SESSIONS.is_blocked("1-8", "198.51.100.11"))
             self.assertEqual(mod._SESSIONS._load()["holders"]["1-8"], "198.51.100.11")
 
+    def test_client_presence_greets_each_server_until_nothing_is_attached(self):
+        import tempfile
+        mod = _load_ctl_module()
+        used, free = mod.VHCI_ST_USED, {0: {"status": 4, "local_busid": ""}}
+        busy = {0: {"status": used, "local_busid": "1-1"}}
+        entries = [
+            {"ip": "198.51.100.10", "busid": "1-1", "tcp_port": 3240, "state": used},
+            {"ip": "198.51.100.10", "busid": "1-2", "tcp_port": 3240, "state": used},
+            {"ip": "127.0.0.1", "busid": "1-3", "tcp_port": 13240, "state": used},
+            {"ip": "198.51.100.20", "busid": "1-4", "tcp_port": 3240, "state": mod.VHCI_ST_ERROR},
+        ]
+        fcntl = mock.Mock(LOCK_EX=2, LOCK_NB=4)
+        with tempfile.TemporaryDirectory() as td, \
+             mock.patch.dict(sys.modules, {"fcntl": fcntl}), \
+             mock.patch.object(mod, "CLIENT_RUN_DIR", td), \
+             mock.patch.object(mod, "PRESENCE_LOCK_FILE", os.path.join(td, "presence.lock")), \
+             mock.patch.object(mod, "read_vhci_status", side_effect=[busy, busy, free]), \
+             mock.patch.object(mod, "read_client_ports", side_effect=[(entries, None), ([], "busy")]), \
+             mock.patch.object(mod, "send_control_command") as send, \
+             mock.patch.object(mod.time, "sleep"):
+            self.assertTrue(mod.run_client_presence())
+        # Once per server, not through the tunnel, and a failed listing does not silence it.
+        self.assertEqual([c.args[0] for c in send.call_args_list], ["198.51.100.10"] * 2)
+        self.assertTrue(send.call_args.args[1].startswith("POLL_REQUESTS"))
+
     def test_a_client_cannot_take_or_release_a_device_in_use_by_another(self):
         import tempfile
         mod = _load_ctl_module()
