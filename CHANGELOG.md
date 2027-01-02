@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Fixed
+- **Devices connected through a local tunnel (Linux)**: with addresses such as `127.0.0.1:13240`, `usbanywhere-ctl` sent the list and stop-sharing messages to this computer instead of the remote server. The list could show devices from this computer, and disconnecting or going to sleep could stop sharing one of them.
 - **Installer cleanup (Windows)**: removing leftovers of very old versions no longer relies on settings that any program of the user can change, so the installer cannot be led to delete a file from another folder.
 
 ## [4.0.1] - 2027-01-01

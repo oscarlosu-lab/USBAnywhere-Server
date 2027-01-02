@@ -409,5 +409,33 @@ class TestControlSuite(unittest.TestCase):
         self.assertFalse(mod._same_remote(entry, "10.0.0.5", "1-1", 3240))
         self.assertTrue(mod._same_remote(entry, "10.0.0.5", "1-1"))
 
+    def test_local_tunnel_never_sends_control_commands_to_this_machine(self):
+        mod = _load_ctl_module()
+        for tcp_port, expected in ((13240, False), (3240, True)):
+            entry = {"port": "1", "ip": "127.0.0.1", "busid": "1-1", "tcp_port": tcp_port, "device": "Mouse"}
+            with self.subTest(tcp_port=tcp_port), \
+                 mock.patch.object(mod, "read_client_ports", return_value=([entry], "")), \
+                 mock.patch.object(mod, "load_client_state", return_value=[]), \
+                 mock.patch.object(mod, "save_client_state"), \
+                 mock.patch.object(mod, "detach_client_ports", return_value=([entry], [])), \
+                 mock.patch.object(mod, "send_control_command", return_value=None) as send, \
+                 mock.patch("builtins.print"):
+                self.assertTrue(mod._disconnect_locked("1"))
+                self.assertEqual(send.called, expected)
+
+    def test_remote_list_through_local_tunnel_shows_the_remote_server(self):
+        mod = _load_ctl_module()
+        own = {"devices": [{"busid": "9-9", "product": "Own device"}]}
+        for target, expected in (("127.0.0.1:13240", False), ("localhost:13240", False), ("127.0.0.1", True)):
+            with self.subTest(target=target), \
+                 mock.patch.object(mod, "send_control_command", return_value=own) as send, \
+                 mock.patch.object(mod.shutil, "which", return_value="/usr/bin/usbip"), \
+                 mock.patch.object(mod, "run_cmd", return_value="  1-8: Remote mouse (258a:0029)"), \
+                 mock.patch("builtins.print"):
+                found = mod.list_remote_devices(target)
+                self.assertEqual(send.called, expected)
+                self.assertEqual(any("9-9" in d for d in found), expected)
+                self.assertEqual(any("Remote mouse" in d for d in found), not expected)
+
 if __name__ == "__main__":
     unittest.main()
